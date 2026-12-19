@@ -1,8 +1,4 @@
-# Class Check-in
-
-Teachers run a 2-minute anonymous survey with their class and compare the answers with real PISA 2025 data from about 750,000 students in 90 countries and economies.
-
-## Progress so far
+## Cka esht e kryme deri tash: 
 
 ### Working in the real app
 
@@ -23,16 +19,13 @@ Teachers run a 2-minute anonymous survey with their class and compare the answer
 - **Student pages:** the survey, the follow-up question and asking for help
 - **Admin pages:** users, question bank and import reports
 
-## Try the demo
+## Per me run: 
 
 ```bash
 cd frontend
 npm install
 npm run demo
 ```
-
-The demo runs in the browser without a backend. The comparison numbers are real PISA 2025 data. Kafka and the consumer are simulated. Open the student link in a second tab of the same browser: the two tabs share their data, but a phone or another browser does not.
-
 
 | Directory | Contents |
 |---|---|
