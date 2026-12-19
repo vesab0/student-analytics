@@ -13,6 +13,25 @@ services:
       - ./app:/code/app
       - ./tests:/code/tests
 
+  # Runs on request only, for example: docker compose run --rm import python -m pipeline.import_pisa ...
+  import:
+    build:
+      context: .
+      dockerfile: pipeline/Dockerfile
+    profiles: ["import"]
+    env_file: .env
+    mem_limit: 4g
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./data:/code/data
+      - ./app:/code/app
+      - ./pipeline:/code/pipeline
+      - ./tests:/code/tests
+
   db:
     image: postgres:16
     env_file: .env
