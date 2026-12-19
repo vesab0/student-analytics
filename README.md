@@ -36,8 +36,5 @@ The demo runs in the browser without a backend. The comparison numbers are real 
 
 | Directory | Contents |
 |---|---|
-| `backend/` | FastAPI + PostgreSQL + Redis API (see `backend/README.md`) |
+| `backend/` | FastAPI + PostgreSQL + Redis API |
 | `frontend/` | React + TypeScript + Vite client |
-
-- [FEATURES.md](FEATURES.md): the idea, the data and each feature
-- [PLAN.md](PLAN.md): architecture, steps and timeline
