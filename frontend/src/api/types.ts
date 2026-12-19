@@ -1,4 +1,4 @@
-export type Role = 'student' | 'admin' | (string & {})
+export type Role = 'teacher' | 'admin' | (string & {})
 
 export interface User {
   id: number

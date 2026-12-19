@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import settings
 from app.db.session import Base
-from app.models import user
+import app.models  # noqa: F401
 
 config = context.config
 if config.config_file_name:

@@ -1,0 +1,777 @@
+[
+  {
+    "pisa_code": "ST062Q01TA",
+    "topic": "Attendance",
+    "text": "In the last two full weeks of school, how often did this happen? I skipped a whole school day.",
+    "measure": "Skipped at least one whole day",
+    "worse_when": "high",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "One or two times",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Three or four times",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Five or more times",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST062Q02TA",
+    "topic": "Attendance",
+    "text": "In the last two full weeks of school, how often did this happen? I skipped some classes.",
+    "measure": "Skipped at least one class",
+    "worse_when": "high",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "One or two times",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Three or four times",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Five or more times",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST062Q03TA",
+    "topic": "Attendance",
+    "text": "In the last two full weeks of school, how often did this happen? I arrived late for school.",
+    "measure": "Arrived late at least once",
+    "worse_when": "high",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "One or two times",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Three or four times",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Five or more times",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST034Q01TA",
+    "topic": "Belonging",
+    "text": "How much do you agree? I feel like an outsider (or left out of things) at school.",
+    "measure": "Feel like an outsider",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST034Q02TA",
+    "topic": "Belonging",
+    "text": "How much do you agree? I make friends easily at school.",
+    "measure": "Make friends easily",
+    "worse_when": "low",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST034Q03TA",
+    "topic": "Belonging",
+    "text": "How much do you agree? I feel like I belong at school.",
+    "measure": "Feel they belong at school",
+    "worse_when": "low",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST034Q06TA",
+    "topic": "Belonging",
+    "text": "How much do you agree? I feel lonely at school.",
+    "measure": "Feel lonely at school",
+    "worse_when": "high",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST038Q04NA",
+    "topic": "Bullying",
+    "text": "In the past 12 months, how often did this happen at school? Other students made fun of me.",
+    "measure": "Made fun of, at least monthly",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "A few times a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "A few times a month",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Once a week or more",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST038Q05NA",
+    "topic": "Bullying",
+    "text": "In the past 12 months, how often did this happen at school? I was threatened by other students.",
+    "measure": "Threatened, at least monthly",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "A few times a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "A few times a month",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Once a week or more",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST038Q07NA",
+    "topic": "Bullying",
+    "text": "In the past 12 months, how often did this happen at school? I got hit or pushed around by other students.",
+    "measure": "Hit or pushed, at least monthly",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "A few times a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "A few times a month",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Once a week or more",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST038Q08NA",
+    "topic": "Bullying",
+    "text": "In the past 12 months, how often did this happen at school? Other students spread nasty rumours about me.",
+    "measure": "Nasty rumours, at least monthly",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "A few times a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "A few times a month",
+        "counted": true
+      },
+      {
+        "code": 4,
+        "label": "Once a week or more",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST265Q03JA",
+    "topic": "Safety",
+    "text": "How much do you agree? I feel safe in my classrooms at school.",
+    "measure": "Feel safe in the classroom",
+    "worse_when": "low",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST265Q04JA",
+    "topic": "Safety",
+    "text": "How much do you agree? I feel safe at other places at school (such as the hallway, cafeteria or restroom).",
+    "measure": "Feel safe elsewhere at school",
+    "worse_when": "low",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly Agree",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Strongly disagree",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST097Q02TA",
+    "topic": "Lessons",
+    "text": "How often does this happen in your science lessons? There is noise and disorder.",
+    "measure": "Noise and disorder in most science lessons",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Every lesson",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Most lessons",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Some lessons",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Never or almost never",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST097Q06DA",
+    "topic": "Lessons",
+    "text": "How often does this happen in your science lessons? Students get distracted by using digital resources (such as smartphones, websites or apps).",
+    "measure": "Digital distraction in most science lessons",
+    "worse_when": "high",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Every lesson",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Most lessons",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Some lessons",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Never or almost never",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST100Q01TA",
+    "topic": "Lessons",
+    "text": "How often does this happen in your science lessons? The teacher shows an interest in every student’s learning.",
+    "measure": "Science teacher shows interest in most lessons",
+    "worse_when": "low",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Every lesson",
+        "counted": true
+      },
+      {
+        "code": 2,
+        "label": "Most lessons",
+        "counted": true
+      },
+      {
+        "code": 3,
+        "label": "Some lessons",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Never or hardly ever",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST296Q04JA",
+    "topic": "Homework",
+    "text": "In a typical school week, how much time do you spend on homework in all subjects?",
+    "measure": "More than 2 hours of homework a day",
+    "worse_when": null,
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Up to 30 minutes a day",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "More than 30 minutes and up to 1 hour a day",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "More than 1 hour and up to 2 hours a day",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "More than 2 hour and up to 3 hours a day",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "More than 3 hour and up to 4 hours a day",
+        "counted": true
+      },
+      {
+        "code": 6,
+        "label": "More than 4 hours a day",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST438Q01DA",
+    "topic": "AI use",
+    "text": "How often do you use AI chatbots (such as ChatGPT) for your school work to do this? To summarize a text I had to read.",
+    "measure": "Use AI to summarise texts, at least weekly",
+    "worse_when": null,
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "About once or twice a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About once or twice a month",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "About once or twice a week",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "Every day or almost every day",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST438Q03DA",
+    "topic": "AI use",
+    "text": "How often do you use AI chatbots (such as ChatGPT) for your school work to do this? To draft texts for writing assignments.",
+    "measure": "Use AI to draft texts, at least weekly",
+    "worse_when": null,
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "About once or twice a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About once or twice a month",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "About once or twice a week",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "Every day or almost every day",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST438Q04DA",
+    "topic": "AI use",
+    "text": "How often do you use AI chatbots (such as ChatGPT) for your school work to do this? To help me learn.",
+    "measure": "Use AI to help them learn, at least weekly",
+    "worse_when": null,
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "About once or twice a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About once or twice a month",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "About once or twice a week",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "Every day or almost every day",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST322Q01JA",
+    "topic": "Phones",
+    "text": "How often do you do this? I turn off notifications from social networks and apps on my digital devices during class.",
+    "measure": "Turn off notifications in class most of the time",
+    "worse_when": "low",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "Less than half of the time",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About half of the time",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "More than half of the time",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "All or almost all of the time",
+        "counted": true
+      },
+      {
+        "code": 6,
+        "label": "Not applicable",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST322Q07JA",
+    "topic": "Phones",
+    "text": "How often do you feel this way? I feel nervous or anxious when I don’t have my digital device near me.",
+    "measure": "Anxious without their device most of the time",
+    "worse_when": "high",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "Less than half of the time",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About half of the time",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "More than half of the time",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "All or almost all of the time",
+        "counted": true
+      },
+      {
+        "code": 6,
+        "label": "Not applicable",
+        "counted": false
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST300Q01JA",
+    "topic": "Family and effort",
+    "text": "How often do your parents or someone in your family discuss with you how well you are doing at school?",
+    "measure": "Family discusses school, at least weekly",
+    "worse_when": "low",
+    "in_template": false,
+    "options": [
+      {
+        "code": 1,
+        "label": "Never or almost never",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "About once or twice a year",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "About once or twice a month",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "About once or twice a week",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "Every day or almost every day",
+        "counted": true
+      }
+    ]
+  },
+  {
+    "pisa_code": "ST307Q01JA",
+    "topic": "Family and effort",
+    "text": "How much do you agree? I keep working on a task until it is finished.",
+    "measure": "Keep working until a task is finished",
+    "worse_when": "low",
+    "in_template": true,
+    "options": [
+      {
+        "code": 1,
+        "label": "Strongly disagree",
+        "counted": false
+      },
+      {
+        "code": 2,
+        "label": "Disagree",
+        "counted": false
+      },
+      {
+        "code": 3,
+        "label": "Neither agree or disagree",
+        "counted": false
+      },
+      {
+        "code": 4,
+        "label": "Agree",
+        "counted": true
+      },
+      {
+        "code": 5,
+        "label": "Strongly agree",
+        "counted": true
+      }
+    ]
+  }
+]

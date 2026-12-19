@@ -38,7 +38,7 @@ async def test_register_login_me(client):
     r = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     body = r.json()
-    assert body["email"] == email and body["role"] == "student"
+    assert body["email"] == email and body["role"] == "teacher"
     assert "hashed_password" not in body
 
 
@@ -74,7 +74,7 @@ async def test_logout_revokes_token(client):
     assert (await client.get("/auth/me", headers=h)).status_code == 401
 
 
-async def test_student_cannot_list_users_403(client):
+async def test_teacher_cannot_list_users_403(client):
     _, token = await register_and_login(client)
     r = await client.get("/auth/users", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403

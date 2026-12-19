@@ -21,7 +21,7 @@ _DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def register(body: UserCreate, db: AsyncSession = Depends(get_db)):
-    user = User(email=body.email.lower(), hashed_password=hash_password(body.password), role="student")
+    user = User(email=body.email.lower(), hashed_password=hash_password(body.password), role="teacher")
     db.add(user)
     try:
         await db.commit()
