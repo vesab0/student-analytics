@@ -2,7 +2,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # No defaults for secrets: the app refuses to start if they are missing.
     postgres_user: str
     postgres_password: str
     postgres_db: str

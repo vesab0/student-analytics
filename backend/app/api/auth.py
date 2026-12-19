@@ -16,13 +16,11 @@ from app.schemas.user import LoginRequest, Token, UserCreate, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# Verified against when the email is unknown, so response time doesn't reveal which emails exist.
 _DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def register(body: UserCreate, db: AsyncSession = Depends(get_db)):
-    # Self-registration always creates a 'student'. Elevated roles are assigned by an admin.
     user = User(email=body.email.lower(), hashed_password=hash_password(body.password), role="student")
     db.add(user)
     try:

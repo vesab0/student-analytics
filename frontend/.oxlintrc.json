@@ -4,5 +4,9 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    { "files": ["src/auth/AuthContext.tsx"], "rules": { "react/only-export-components": "off" } },
+    { "files": ["src/api/useApi.ts"], "rules": { "react/exhaustive-deps": "off" } }
+  ]
 }

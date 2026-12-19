@@ -5,12 +5,25 @@ import App from './App'
 import { AuthProvider } from './auth/AuthContext'
 import './index.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </BrowserRouter>
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root')!)
+
+if (import.meta.env.MODE === 'demo') {
+  const { default: DemoApp } = await import('./demo/DemoApp')
+  root.render(
+    <StrictMode>
+      <BrowserRouter>
+        <DemoApp />
+      </BrowserRouter>
+    </StrictMode>,
+  )
+} else {
+  root.render(
+    <StrictMode>
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </BrowserRouter>
+    </StrictMode>,
+  )
+}

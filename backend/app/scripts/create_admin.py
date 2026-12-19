@@ -1,9 +1,3 @@
-"""Create (or promote) an admin user. Runs on container start.
-
-Uses ADMIN_EMAIL / ADMIN_PASSWORD env vars, defaulting to admin@edustat.com / admin123.
-
-Usage: docker compose exec api python -m app.scripts.create_admin
-"""
 import asyncio
 import os
 

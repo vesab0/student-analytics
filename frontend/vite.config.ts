@@ -1,7 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// Proxies /api/* to the FastAPI backend so no CORS setup is needed in dev.
 export default defineConfig({
   plugins: [react()],
   server: {

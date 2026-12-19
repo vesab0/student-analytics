@@ -22,7 +22,6 @@ def verify_password(password: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: int, role: str) -> tuple[str, str, int]:
-    """Returns (token, jti, ttl_seconds)."""
     jti = uuid.uuid4().hex
     ttl = settings.access_token_expire_minutes * 60
     now = datetime.now(timezone.utc)
@@ -37,7 +36,6 @@ def create_access_token(user_id: int, role: str) -> tuple[str, str, int]:
 
 
 def decode_access_token(token: str) -> dict:
-    """Raises jwt.PyJWTError on any invalid/expired token."""
     return jwt.decode(
         token,
         settings.secret_key,
