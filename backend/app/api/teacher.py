@@ -1,0 +1,371 @@
+import secrets
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import require_role
+from app.db.session import get_db
+from app.models import ActionPlan, Checkin, CheckinQuestion, Classroom, HelpRequest, Question, Submission, User
+from app.schemas.teacher import (
+    CheckinIn,
+    CheckinOut,
+    ClassIn,
+    ClassOut,
+    HelpOut,
+    HelpStatus,
+    PlanIn,
+    PlanOut,
+    PlanStatus,
+    QuestionOut,
+)
+
+router = APIRouter(prefix="/teacher", tags=["teacher"])
+
+Teacher = Depends(require_role("teacher"))
+
+
+def not_found(what: str) -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
+
+
+# ---------- helpers: every lookup is limited to the teacher's own rows ----------
+
+
+async def own_class(db: AsyncSession, teacher: User, class_id: int) -> Classroom:
+    room = await db.scalar(select(Classroom).where(Classroom.id == class_id, Classroom.teacher_id == teacher.id))
+    if room is None:
+        raise not_found("Class")
+    return room
+
+
+async def own_checkin(db: AsyncSession, teacher: User, checkin_id: int) -> tuple[Checkin, Classroom]:
+    row = (
+        await db.execute(
+            select(Checkin, Classroom)
+            .join(Classroom, Classroom.id == Checkin.class_id)
+            .where(Checkin.id == checkin_id, Classroom.teacher_id == teacher.id)
+        )
+    ).first()
+    if row is None:
+        raise not_found("Check-in")
+    return row[0], row[1]
+
+
+async def checkin_out(db: AsyncSession, checkin: Checkin, room: Classroom) -> CheckinOut:
+    question_ids = (
+        await db.scalars(
+            select(CheckinQuestion.question_id)
+            .where(CheckinQuestion.checkin_id == checkin.id)
+            .order_by(CheckinQuestion.position)
+        )
+    ).all()
+    received = await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin.id))
+    return CheckinOut(
+        id=checkin.id,
+        class_id=checkin.class_id,
+        class_name=room.name,
+        title=checkin.title,
+        status=checkin.status,
+        public_token=checkin.public_token,
+        created_at=checkin.created_at,
+        opened_at=checkin.opened_at,
+        closed_at=checkin.closed_at,
+        question_ids=list(question_ids),
+        received=received or 0,
+    )
+
+
+async def check_questions(db: AsyncSession, ids: list[int]) -> None:
+    found = set(await db.scalars(select(Question.id).where(Question.id.in_(ids), Question.active)))
+    if found != set(ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "One of the questions is not available")
+
+
+# ---------- question bank ----------
+
+
+@router.get("/questions", response_model=list[QuestionOut])
+async def list_questions(db: AsyncSession = Depends(get_db), _: User = Teacher):
+    return (await db.scalars(select(Question).where(Question.active).order_by(Question.id))).all()
+
+
+# ---------- classes ----------
+
+
+@router.get("/classes", response_model=list[ClassOut])
+async def list_classes(db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    counts = (
+        select(Checkin.class_id, func.count().label("n")).group_by(Checkin.class_id).subquery()
+    )
+    rows = await db.execute(
+        select(Classroom, func.coalesce(counts.c.n, 0))
+        .outerjoin(counts, counts.c.class_id == Classroom.id)
+        .where(Classroom.teacher_id == teacher.id)
+        .order_by(Classroom.id)
+    )
+    return [ClassOut.model_validate(room).model_copy(update={"checkins": n}) for room, n in rows]
+
+
+@router.post("/classes", response_model=ClassOut, status_code=status.HTTP_201_CREATED)
+async def create_class(body: ClassIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    room = Classroom(teacher_id=teacher.id, **body.model_dump())
+    db.add(room)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a class called {body.name}")
+    return room
+
+
+@router.put("/classes/{class_id}", response_model=ClassOut)
+async def update_class(class_id: int, body: ClassIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    room = await own_class(db, teacher, class_id)
+    for key, value in body.model_dump().items():
+        setattr(room, key, value)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a class called {body.name}")
+    return room
+
+
+@router.delete("/classes/{class_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_class(class_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    room = await own_class(db, teacher, class_id)
+    if await db.scalar(select(func.count()).select_from(Checkin).where(Checkin.class_id == room.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Delete the check-ins of this class first")
+    if await db.scalar(select(func.count()).select_from(HelpRequest).where(HelpRequest.class_id == room.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This class still has help requests. Delete them first.")
+    await db.delete(room)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- check-ins ----------
+
+
+@router.get("/checkins", response_model=list[CheckinOut])
+async def list_checkins(db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    rows = (
+        await db.execute(
+            select(Checkin, Classroom)
+            .join(Classroom, Classroom.id == Checkin.class_id)
+            .where(Classroom.teacher_id == teacher.id)
+            .order_by(Checkin.id.desc())
+        )
+    ).all()
+    return [await checkin_out(db, c, r) for c, r in rows]
+
+
+@router.post("/checkins", response_model=CheckinOut, status_code=status.HTTP_201_CREATED)
+async def create_checkin(body: CheckinIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    room = await own_class(db, teacher, body.class_id)
+    await check_questions(db, body.question_ids)
+    checkin = Checkin(class_id=room.id, title=body.title, public_token=secrets.token_urlsafe(24))
+    db.add(checkin)
+    await db.flush()
+    db.add_all(
+        CheckinQuestion(checkin_id=checkin.id, question_id=q, position=i) for i, q in enumerate(body.question_ids, 1)
+    )
+    await db.commit()
+    await db.refresh(checkin)
+    return await checkin_out(db, checkin, room)
+
+
+@router.get("/checkins/{checkin_id}", response_model=CheckinOut)
+async def get_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    checkin, room = await own_checkin(db, teacher, checkin_id)
+    return await checkin_out(db, checkin, room)
+
+
+@router.put("/checkins/{checkin_id}", response_model=CheckinOut)
+async def update_checkin(
+    checkin_id: int, body: CheckinIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher
+):
+    checkin, _ = await own_checkin(db, teacher, checkin_id)
+    if checkin.status != "draft":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Questions cannot change after a check-in opens")
+    room = await own_class(db, teacher, body.class_id)
+    await check_questions(db, body.question_ids)
+    checkin.title, checkin.class_id = body.title, room.id
+    await db.execute(delete(CheckinQuestion).where(CheckinQuestion.checkin_id == checkin.id))
+    db.add_all(
+        CheckinQuestion(checkin_id=checkin.id, question_id=q, position=i) for i, q in enumerate(body.question_ids, 1)
+    )
+    await db.commit()
+    return await checkin_out(db, checkin, room)
+
+
+async def _move(db: AsyncSession, teacher: User, checkin_id: int, before: str, after: str) -> CheckinOut:
+    checkin, room = await own_checkin(db, teacher, checkin_id)
+    if checkin.status != before:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"This check-in is {checkin.status}, not {before}")
+    now = datetime.now(timezone.utc)
+    checkin.status = after
+    if after == "open":
+        checkin.opened_at = now
+    else:
+        checkin.closed_at = now
+    await db.commit()
+    return await checkin_out(db, checkin, room)
+
+
+@router.post("/checkins/{checkin_id}/open", response_model=CheckinOut)
+async def open_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    return await _move(db, teacher, checkin_id, "draft", "open")
+
+
+@router.post("/checkins/{checkin_id}/close", response_model=CheckinOut)
+async def close_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    return await _move(db, teacher, checkin_id, "open", "closed")
+
+
+@router.delete("/checkins/{checkin_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    checkin, _ = await own_checkin(db, teacher, checkin_id)
+    await db.delete(checkin)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- action plans ----------
+
+
+async def check_plan(db: AsyncSession, checkin: Checkin, body: PlanIn) -> None:
+    if body.question_id is not None:
+        in_checkin = await db.scalar(
+            select(CheckinQuestion.question_id).where(
+                CheckinQuestion.checkin_id == checkin.id, CheckinQuestion.question_id == body.question_id
+            )
+        )
+        if in_checkin is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That question is not in this check-in")
+    if body.goal is not None:
+        worse_when = (
+            await db.scalar(select(Question.worse_when).where(Question.id == body.question_id))
+            if body.question_id is not None
+            else None
+        )
+        if worse_when is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "A goal needs a question where higher or lower is clearly better",
+            )
+
+
+async def own_plan(db: AsyncSession, teacher: User, plan_id: int) -> ActionPlan:
+    plan = await db.get(ActionPlan, plan_id)
+    if plan is None:
+        raise not_found("Action plan")
+    await own_checkin(db, teacher, plan.checkin_id)
+    return plan
+
+
+@router.get("/checkins/{checkin_id}/plans", response_model=list[PlanOut])
+async def list_plans(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    await own_checkin(db, teacher, checkin_id)
+    return (
+        await db.scalars(select(ActionPlan).where(ActionPlan.checkin_id == checkin_id).order_by(ActionPlan.id))
+    ).all()
+
+
+@router.post("/checkins/{checkin_id}/plans", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
+async def create_plan(checkin_id: int, body: PlanIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    checkin, _ = await own_checkin(db, teacher, checkin_id)
+    await check_plan(db, checkin, body)
+    plan = ActionPlan(checkin_id=checkin.id, **body.model_dump())
+    db.add(plan)
+    await db.commit()
+    return plan
+
+
+@router.put("/plans/{plan_id}", response_model=PlanOut)
+async def update_plan(plan_id: int, body: PlanIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    plan = await own_plan(db, teacher, plan_id)
+    checkin, _ = await own_checkin(db, teacher, plan.checkin_id)
+    await check_plan(db, checkin, body)
+    for key, value in body.model_dump().items():
+        setattr(plan, key, value)
+    await db.commit()
+    return plan
+
+
+@router.patch("/plans/{plan_id}", response_model=PlanOut)
+async def set_plan_status(plan_id: int, body: PlanStatus, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    plan = await own_plan(db, teacher, plan_id)
+    plan.status = body.status
+    await db.commit()
+    return plan
+
+
+@router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_plan(plan_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    await db.delete(await own_plan(db, teacher, plan_id))
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- help requests ----------
+
+
+async def own_help(db: AsyncSession, teacher: User, request_id: uuid.UUID) -> tuple[HelpRequest, Classroom]:
+    row = (
+        await db.execute(
+            select(HelpRequest, Classroom)
+            .join(Classroom, Classroom.id == HelpRequest.class_id)
+            .where(HelpRequest.id == request_id, Classroom.teacher_id == teacher.id)
+        )
+    ).first()
+    if row is None:
+        raise not_found("Request")
+    return row[0], row[1]
+
+
+def help_out(request: HelpRequest, room: Classroom) -> HelpOut:
+    return HelpOut(
+        id=str(request.id),
+        class_id=room.id,
+        class_name=room.name,
+        name=request.name,
+        topic=request.topic,
+        message=request.message,
+        requested_on=request.requested_on,
+        status=request.status,
+    )
+
+
+@router.get("/help", response_model=list[HelpOut])
+async def list_help(db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    rows = (
+        await db.execute(
+            select(HelpRequest, Classroom)
+            .join(Classroom, Classroom.id == HelpRequest.class_id)
+            .where(Classroom.teacher_id == teacher.id)
+        )
+    ).all()
+    order = {"new": 0, "talked": 1, "done": 2}
+    return sorted((help_out(h, c) for h, c in rows), key=lambda h: (order[h.status], h.name.lower()))
+
+
+@router.patch("/help/{request_id}", response_model=HelpOut)
+async def set_help_status(
+    request_id: uuid.UUID, body: HelpStatus, db: AsyncSession = Depends(get_db), teacher: User = Teacher
+):
+    request, room = await own_help(db, teacher, request_id)
+    request.status = body.status
+    await db.commit()
+    return help_out(request, room)
+
+
+@router.delete("/help/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_help(request_id: uuid.UUID, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    request, _ = await own_help(db, teacher, request_id)
+    await db.delete(request)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

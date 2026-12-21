@@ -1,12 +1,15 @@
 from fastapi import FastAPI, Response, status
 from sqlalchemy import text
 
-from app.api import auth
+from app.api import admin, auth, public, teacher
 from app.core.redis import redis_client
 from app.db.session import engine
 
 app = FastAPI(title="Student Analytics API", version="0.1.0")
 app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(teacher.router)
+app.include_router(public.router)
 
 
 @app.get("/health", tags=["system"])
