@@ -1,23 +1,60 @@
 services:
+  # The app in the browser: http://localhost:8080
+  frontend:
+    build: ../frontend
+    image: class-checkin-frontend:local
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
   api:
     build: .
+    image: class-checkin-backend:local
     env_file: .env
+    environment:
+      # Believe the client address that the frontend's nginx sends
+      FORWARDED_ALLOW_IPS: "*"
     ports:
-      - "8000:8000"
+      # Only this machine, so others reach the API through the frontend
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Saves the answers that the API puts on the queue. Starts after the API has run the migrations.
+  consumer:
+    image: class-checkin-backend:local
+    command: python -m app.worker
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./app:/code/app
 
   # Runs on request only, for example: docker compose run --rm import python -m pipeline.import_pisa ...
   import:
     build:
       context: .
       dockerfile: pipeline/Dockerfile
+    image: class-checkin-import:local
     profiles: ["import"]
     env_file: .env
     mem_limit: 4g
@@ -43,6 +80,35 @@ services:
       timeout: 3s
       retries: 10
 
+  # One broker without ZooKeeper, which is enough for development
+  kafka:
+    image: apache/kafka:4.1.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Three partitions, so up to three consumers can share the work
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:29092:29092"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
   redis:
     image: redis:7
     healthcheck:
@@ -53,3 +119,4 @@ services:
 
 volumes:
   pgdata:
+  kafkadata:

@@ -45,10 +45,8 @@ export default function CheckinPage() {
           {DEMO && checkin.status === 'open' && !readOnly && <DemoControls data={data} run={run} reload={reload} />}
           <div className="stats">
             <Stat label="Answers" value={`${data.received} of ${classroom.size}`} />
-            {DEMO && <>
-              <Stat label="Waiting to be processed" value={data.waiting} note={data.consumerPaused ? 'The consumer is stopped' : undefined} />
-              <Stat label="Rejected" value={data.rejected.length} />
-            </>}
+            <Stat label="Waiting to be processed" value={data.waiting} note={data.consumerPaused ? 'The consumer is stopped' : undefined} />
+            <Stat label="Rejected" value={data.rejected.length} />
           </div>
           {data.rejected.length > 0 && (
             <details>
@@ -56,14 +54,9 @@ export default function CheckinPage() {
               <ul>{data.rejected.slice(-8).map((r, i) => <li key={i} className="small">{r.reason}</li>)}</ul>
             </details>
           )}
-          {!DEMO ? (
-            <>
-              <Card title="Results are not connected yet">
-                <p>The answers are saved. The backend can’t calculate the report yet.</p>
-              </Card>
-              <Plans id={id} codes={checkin.questions} />
-            </>
-          ) : data.report ? <ReportView data={data} report={data.report} /> : (
+          {data.report ? <ReportView data={data} report={data.report} /> : data.unavailable ? (
+            <Card title="No results to show"><p>{data.unavailable}</p></Card>
+          ) : (
             <Card title="Waiting for 5 answers">
               <p>{data.received === 0 ? 'Nobody has answered yet.' : `${plural(data.received, 'student has', 'students have')} answered.`} Results stay hidden until 5 have, so nobody can be recognised.</p>
             </Card>

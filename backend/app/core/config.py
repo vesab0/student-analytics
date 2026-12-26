@@ -10,6 +10,9 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://redis:6379/0"
 
+    kafka_bootstrap_servers: str = "kafka:9092"
+    answers_topic: str = "answers"
+
     secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30

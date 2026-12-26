@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run build:demo
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Make a throwaway .env
+        run: sh scripts/ci_env.sh
+      # The import image has Java and Spark, so no test is skipped
+      - run: docker compose build import
+        working-directory: backend
+      - run: docker compose run --rm import sh -c "alembic upgrade head && alembic check && pytest -v"
+        working-directory: backend
+
+  # Deploys to a new cluster and sends an answer through the whole system
+  deploy:
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh scripts/ci_env.sh
+      - run: sh k8s/deploy.sh
+      - name: Smoke test
+        run: |
+          kubectl port-forward service/frontend 8080:8080 &
+          sleep 5
+          python3 scripts/smoke_test.py http://localhost:8080
+      - name: Show what happened
+        if: failure()
+        run: |
+          kubectl get pods
+          kubectl logs deployment/api --tail=100
+          kubectl logs deployment/consumer --tail=100

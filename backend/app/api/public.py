@@ -5,15 +5,15 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import kafka
+from app.db import queue_state
 from app.db.session import get_db
 from app.models import (
     Benchmark,
     Checkin,
     CheckinQuestion,
-    CheckinTotal,
     Classroom,
     FollowUp,
     FollowUpAnswer,
@@ -22,8 +22,8 @@ from app.models import (
     Question,
     QuestionOption,
     Submission,
-    SubmissionAnswer,
 )
+from app.schemas.answers import AnswerMessage
 from app.schemas.public import (
     FOCUS,
     FollowUpAnswerIn,
@@ -43,11 +43,9 @@ def bad_link() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, BAD_LINK)
 
 
-async def shown_checkin(db: AsyncSession, token: str, lock: bool = False) -> Checkin:
+async def shown_checkin(db: AsyncSession, token: str) -> Checkin:
     """A check-in is visible to students once it has been opened."""
     query = select(Checkin).where(Checkin.public_token == token, Checkin.status != "draft")
-    if lock:
-        query = query.with_for_update()
     checkin = await db.scalar(query)
     if checkin is None:
         raise bad_link()
@@ -100,19 +98,19 @@ async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
     )
 
 
-@router.post("/survey/{token}/answers", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/survey/{token}/answers", status_code=status.HTTP_202_ACCEPTED)
 async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(get_db)):
-    # Lock the check-in row, so two answers cannot both take the last place
-    checkin = await shown_checkin(db, token, lock=True)
+    """Checks the answers and puts them on the queue. The consumer checks again and saves them."""
+    checkin = await shown_checkin(db, token)
     if checkin.status == "closed":
         raise HTTPException(status.HTTP_409_CONFLICT, "This check-in is closed")
 
-    # The same browser sending twice is not an error, but nothing is counted twice
+    # The same browser sending twice is not an error
     existing = await db.get(Submission, body.id)
     if existing is not None:
         if existing.checkin_id != checkin.id:
             raise HTTPException(status.HTTP_409_CONFLICT, "This answer ID is already used")
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+        return Response(status_code=status.HTTP_202_ACCEPTED)
 
     asked = set(
         await db.scalars(select(CheckinQuestion.question_id).where(CheckinQuestion.checkin_id == checkin.id))
@@ -135,27 +133,28 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, f"Answer {code} does not exist for question {question_id}"
             )
 
+    # Tell the student now if the class is full. Answers still on the queue take places too.
     size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
-    received = await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin.id))
-    if received >= size:
+    saved = await db.scalars(select(Submission.id).where(Submission.checkin_id == checkin.id))
+    taken = {str(i) for i in saved} | await queue_state.pending(checkin.id)
+    if len(taken - {str(body.id)}) >= size:
         raise HTTPException(status.HTTP_409_CONFLICT, f"The class already has {size} answers")
 
-    db.add(Submission(id=body.id, checkin_id=checkin.id, source="live", received_at=datetime.now(timezone.utc)))
-    await db.flush()
-    db.add_all(
-        SubmissionAnswer(submission_id=body.id, question_id=q, option_code=c) for q, c in body.answers.items()
+    message = AnswerMessage(
+        submission_id=body.id,
+        checkin_id=checkin.id,
+        source="live",
+        received_at=datetime.now(timezone.utc),
+        answers=body.answers,
     )
-    for question_id, code in body.answers.items():
-        await db.execute(
-            insert(CheckinTotal)
-            .values(checkin_id=checkin.id, question_id=question_id, option_code=code, source="live", count=1)
-            .on_conflict_do_update(
-                index_elements=["checkin_id", "question_id", "option_code", "source"],
-                set_={"count": CheckinTotal.count + 1},
-            )
-        )
-    await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    # Marked before publishing, because the consumer may be quicker than the next line
+    await queue_state.add_pending(checkin.id, str(body.id))
+    try:
+        await kafka.publish(str(checkin.id), message.model_dump_json().encode())
+    except kafka.QueueUnavailable:
+        await queue_state.remove_pending(checkin.id, str(body.id))
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "We could not confirm that your answers were sent. Press send again, they will only be counted once.")
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post("/survey/{token}/help", status_code=status.HTTP_204_NO_CONTENT)

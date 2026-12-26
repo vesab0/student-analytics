@@ -83,6 +83,20 @@ class SubmissionAnswer(Base):
     option_code: Mapped[int] = mapped_column(SmallInteger)
 
 
+class RejectedSubmission(Base):
+    """Answers the consumer refused, and why. Unique so a redelivered message is listed once."""
+
+    __tablename__ = "rejected_submissions"
+    __table_args__ = (UniqueConstraint("submission_id", "received_at", name="uq_rejected_submissions_message"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    checkin_id: Mapped[int | None] = mapped_column(ForeignKey("checkins.id", ondelete="CASCADE"), index=True)
+    submission_id: Mapped[uuid.UUID | None]
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(300))
+    rejected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CheckinTotal(Base):
     """Live totals, updated by the consumer. Repeats what submission_answers holds, for speed."""
 

@@ -53,8 +53,8 @@ async def test_submit_counts_once_and_repeat_is_ignored(client, open_checkin):
     token = checkin["public_token"]
     answers = first_answers(await survey(client, token))
     sid = uuid.uuid4()
-    assert (await send(client, token, answers, sid)).status_code == 204
-    assert (await send(client, token, answers, sid)).status_code == 204
+    assert (await send(client, token, answers, sid)).status_code == 202
+    assert (await send(client, token, answers, sid)).status_code == 202
     async with SessionLocal() as db:
         subs = (await db.scalars(select(Submission).where(Submission.checkin_id == checkin["id"]))).all()
         totals = (await db.scalars(select(CheckinTotal).where(CheckinTotal.checkin_id == checkin["id"]))).all()
@@ -76,7 +76,7 @@ async def test_class_size_limit(client, open_checkin):
     token = checkin["public_token"]
     answers = first_answers(await survey(client, token))
     for _ in range(5):
-        assert (await send(client, token, answers)).status_code == 204
+        assert (await send(client, token, answers)).status_code == 202
     assert (await send(client, token, answers)).status_code == 409
 
 

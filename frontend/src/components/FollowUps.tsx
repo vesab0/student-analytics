@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { addMadeUpFollowUpAnswers, askFollowUp, closeFollowUp, deleteFollowUp, listFollowUps } from '../api/checkins'
 import type { FocusKey, Report } from '../api/types'
+import { DEMO } from '../api/mode'
 import { useApi } from '../api/useApi'
 import { FOCUS } from '../demo/pisa'
 import { pct, plural } from '../format'
@@ -8,7 +9,7 @@ import { Card, ConfirmButton, Source, Tag } from './ui'
 import { useReadOnly } from '../auth/ViewContext'
 
 export default function FollowUps({ id, report }: { id: number; report: Report }) {
-  const { data, reload } = useApi(() => listFollowUps(id), `followups:${id}`, 1000)
+  const { data, reload } = useApi(() => listFollowUps(id), `followups:${id}`, DEMO ? 1000 : 3000)
   const readOnly = useReadOnly()
   const [failed, setFailed] = useState('')
   const run = (action: Promise<void>) => void action.then(() => { setFailed(''); reload() }, (e: Error) => setFailed(e.message))
@@ -37,7 +38,7 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
             )}
             {!readOnly && <div className="row">
               {followUp.status === 'open' && <button onClick={() => run(closeFollowUp(followUp.id))}>Stop collecting</button>}
-              {followUp.status === 'open' && !madeUp && <button onClick={() => run(addMadeUpFollowUpAnswers(followUp.id))}>Demo: add 12 made-up answers</button>}
+              {DEMO && followUp.status === 'open' && !madeUp && <button onClick={() => run(addMadeUpFollowUpAnswers(followUp.id))}>Demo: add 12 made-up answers</button>}
               <ConfirmButton question="Delete this question and its answers?" onConfirm={() => run(deleteFollowUp(followUp.id))}>Delete</ConfirmButton>
             </div>}
           </section>

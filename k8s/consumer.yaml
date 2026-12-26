@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: consumer}
+spec:
+  # One per partition of the topic; more would stand idle
+  replicas: 3
+  selector: {matchLabels: {app: consumer}}
+  template:
+    metadata: {labels: {app: consumer}}
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        # The setup job creates the tables; wait for it instead of running migrations in every copy
+        - name: wait-for-database
+          image: class-checkin-backend:local
+          command: [sh, -c, 'until alembic current 2>/dev/null | grep -q head; do sleep 3; done']
+          envFrom: [{secretRef: {name: app-env}}]
+      containers:
+        - name: consumer
+          image: class-checkin-backend:local
+          command: [python, -m, app.worker]
+          envFrom: [{secretRef: {name: app-env}}]
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 256Mi}

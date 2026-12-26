@@ -2,7 +2,7 @@
 import type * as fake from '../demo/fakeCheckins'
 import { META } from '../demo/pisa'
 import { request } from './client'
-import type { ActionPlan, Answers, Checkin, CheckinDetail, CheckinStatus, ClassRoom, HelpRequest, Question } from './types'
+import type { ActionPlan, Answers, Checkin, CheckinDetail, CheckinStatus, ClassRoom, FocusKey, FollowUp, HelpRequest, Question, Report } from './types'
 
 const send = <T = void>(method: string, path: string, body?: unknown) =>
   request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -43,6 +43,7 @@ interface ServerPlan {
   goal: number | null
   due_date: string
   status: 'open' | 'done'
+  progress: { start: number; latest: { title: string; pct: number; reached: boolean; unsure: boolean } | null } | null
 }
 
 // A question's number and code never change, so they are only fetched again when one is missing
@@ -93,18 +94,30 @@ export async function listCheckins(): Promise<{ checkin: Checkin; classroom: Cla
   })))
 }
 
+interface ServerReport {
+  report: (Omit<Report, 'previousTitle'> & { previous_title: string | null }) | null
+  unavailable: string | null
+  waiting: number
+  rejected: string[]
+  consumer_running: boolean
+}
+
 export async function getCheckin(id: number): Promise<CheckinDetail> {
-  const [found, classes] = await Promise.all([request<ServerCheckin>(`/teacher/checkins/${id}`), listClasses()])
+  const [found, classes, { report, unavailable, waiting, rejected, consumer_running }] = await Promise.all([
+    request<ServerCheckin>(`/teacher/checkins/${id}`),
+    listClasses(),
+    request<ServerReport>(`/teacher/checkins/${id}/report`),
+  ])
   return {
     checkin: await toCheckin(found),
     classroom: classes.find((room) => room.id === found.class_id)!,
     received: found.received,
-    // The backend has no results endpoint yet, and no queue: answers are saved as they arrive
-    report: null,
-    waiting: 0,
-    rejected: [],
-    sources: [],
-    consumerPaused: false,
+    report: report && { results: report.results, risk: report.risk, profiles: report.profiles, previousTitle: report.previous_title },
+    unavailable: unavailable ?? undefined,
+    waiting,
+    rejected: rejected.map((reason) => ({ submission_id: '', checkin_id: id, reason })),
+    sources: found.received ? ['live'] : [],
+    consumerPaused: !consumer_running,
     replay: { sent: 0, total: 0, matches: null },
   }
 }
@@ -124,11 +137,9 @@ export async function listPlans(checkinId?: number) {
   const mine = (await listCheckins()).filter((c) => checkinId === undefined || c.checkin.id === checkinId)
   const perCheckin = await Promise.all(mine.map(async ({ checkin, classroom }) => {
     const plans = await request<ServerPlan[]>(`/teacher/checkins/${checkin.id}/plans`)
-    return Promise.all(plans.map(async ({ question_id, ...rest }) => {
+    return Promise.all(plans.map(async ({ question_id, progress, ...rest }) => {
       const question = question_id === null ? null : (await codesOf([question_id]))[0]
       const plan: ActionPlan = { ...rest, question }
-      // Progress towards a goal needs results, which the backend does not calculate yet
-      const progress = null as { start: number; latest: { title: string; pct: number; reached: boolean; unsure: boolean } | null } | null
       return { plan, title: checkin.title, classroom: classroom.name, about: question && META[question]?.measure, progress }
     }))
   }))
@@ -201,11 +212,25 @@ export const getFollowUp = (token: string) =>
 export const answerFollowUp = (token: string, id: string, option: number) =>
   send('POST', `/public/follow-up/${encodeURIComponent(token)}/answers`, { id, option })
 
-// Teacher follow-ups and "What if" have no endpoints yet. Their cards need a report, so they are never shown.
-const missing = () => Promise.reject(new Error('This is not connected to the backend yet'))
-export const listFollowUps: typeof fake.listFollowUps = missing
-export const askFollowUp: typeof fake.askFollowUp = missing
-export const closeFollowUp: typeof fake.closeFollowUp = missing
-export const deleteFollowUp: typeof fake.deleteFollowUp = missing
-export const addMadeUpFollowUpAnswers: typeof fake.addMadeUpFollowUpAnswers = missing
-export const whatIf: typeof fake.whatIf = missing
+export const whatIf = (id: number, targets: Partial<Record<FocusKey, number>>) =>
+  send<{ now: number; then: number }>('POST', `/teacher/checkins/${id}/what-if`, { targets })
+
+interface ServerFollowUp {
+  follow_up: FollowUp
+  answered: number
+  results: { label: string; count: number }[] | null
+}
+
+export async function listFollowUps(checkinId: number) {
+  const found = await request<ServerFollowUp[]>(`/teacher/checkins/${checkinId}/follow-ups`)
+  return found.map(({ follow_up, answered, results }) => ({ followUp: follow_up, answered, results, madeUp: false }))
+}
+
+export const askFollowUp = (checkinId: number, focus: FocusKey) => send('POST', `/teacher/checkins/${checkinId}/follow-ups`, { focus })
+
+export const closeFollowUp = (id: number) => send('POST', `/teacher/follow-ups/${id}/close`)
+
+export const deleteFollowUp = (id: number) => send('DELETE', `/teacher/follow-ups/${id}`)
+
+// Made-up answers only make sense in the demo, where the button for them is
+export const addMadeUpFollowUpAnswers: typeof fake.addMadeUpFollowUpAnswers = () => Promise.reject(new Error('Only in the demo'))

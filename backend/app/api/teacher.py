@@ -7,7 +7,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.analysis import report as calc
 from app.api.deps import require_role
+from app.db.answers import answers_of
 from app.db.session import get_db
 from app.models import ActionPlan, Checkin, CheckinQuestion, Classroom, HelpRequest, Question, Submission, User
 from app.schemas.teacher import (
@@ -263,6 +265,37 @@ async def check_plan(db: AsyncSession, checkin: Checkin, body: PlanIn) -> None:
             )
 
 
+async def progress(db: AsyncSession, checkin: Checkin, plan: ActionPlan) -> dict | None:
+    """Where the class was when the goal was set, and where the latest later check-in shows it is."""
+    if plan.goal is None or plan.question_id is None:
+        return None
+    question = await db.get(Question, plan.question_id)
+    info = calc.QuestionInfo(
+        code=question.pisa_code,
+        topic=question.topic,
+        measure=question.measure,
+        worse_when=question.worse_when,
+        options=[(o.code, o.label) for o in question.options],
+        counted={o.code for o in question.options if o.counted},
+    )
+    n, _, start = calc.share(info, await answers_of(db, checkin.id))
+    if n < calc.MIN_ANSWERS:
+        return None
+    later = await db.scalars(
+        select(Checkin)
+        .where(Checkin.class_id == checkin.class_id, Checkin.id > checkin.id)
+        .order_by(Checkin.id.desc())
+    )
+    for other in later.all():
+        n, hits, pct = calc.share(info, await answers_of(db, other.id))
+        if n >= calc.MIN_ANSWERS:
+            low, high = calc.margin(hits, n)
+            reached = pct <= plan.goal if info.worse_when == "high" else pct >= plan.goal
+            latest = {"title": other.title, "pct": pct, "reached": reached, "unsure": low <= start <= high}
+            return {"start": start, "latest": latest}
+    return {"start": start, "latest": None}
+
+
 async def own_plan(db: AsyncSession, teacher: User, plan_id: int) -> ActionPlan:
     plan = await db.get(ActionPlan, plan_id)
     if plan is None:
@@ -273,10 +306,12 @@ async def own_plan(db: AsyncSession, teacher: User, plan_id: int) -> ActionPlan:
 
 @router.get("/checkins/{checkin_id}/plans", response_model=list[PlanOut])
 async def list_plans(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    await own_checkin(db, teacher, checkin_id)
-    return (
-        await db.scalars(select(ActionPlan).where(ActionPlan.checkin_id == checkin_id).order_by(ActionPlan.id))
-    ).all()
+    checkin, _ = await own_checkin(db, teacher, checkin_id)
+    plans = await db.scalars(select(ActionPlan).where(ActionPlan.checkin_id == checkin_id).order_by(ActionPlan.id))
+    return [
+        PlanOut.model_validate(plan).model_copy(update={"progress": await progress(db, checkin, plan)})
+        for plan in plans.all()
+    ]
 
 
 @router.post("/checkins/{checkin_id}/plans", response_model=PlanOut, status_code=status.HTTP_201_CREATED)

@@ -7,6 +7,7 @@ from app.models.checkin import (
     FollowUp,
     FollowUpAnswer,
     HelpRequest,
+    RejectedSubmission,
     Submission,
     SubmissionAnswer,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "Question",
     "QuestionOption",
     "RejectedRow",
+    "RejectedSubmission",
     "Submission",
     "SubmissionAnswer",
     "User",

@@ -1,0 +1,19 @@
+# Creates the tables, the question bank and the admin account
+apiVersion: batch/v1
+kind: Job
+metadata: {name: setup}
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      enableServiceLinks: false
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-postgres
+          image: class-checkin-backend:local
+          command: [python, -c, "import socket, time\nwhile socket.socket().connect_ex(('db', 5432)): time.sleep(2)"]
+      containers:
+        - name: setup
+          image: class-checkin-backend:local
+          command: [sh, -c, "alembic upgrade head && python -m app.scripts.seed_questions && python -m app.scripts.create_admin"]
+          envFrom: [{secretRef: {name: app-env}}]

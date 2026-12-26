@@ -86,6 +86,19 @@ class PlanIn(BaseModel):
     _text = field_validator("text")(_strip)
 
 
+class LatestResult(BaseModel):
+    title: str
+    pct: float
+    reached: bool
+    # The change is small enough to be chance
+    unsure: bool
+
+
+class Progress(BaseModel):
+    start: float
+    latest: LatestResult | None
+
+
 class PlanOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -96,6 +109,8 @@ class PlanOut(BaseModel):
     goal: int | None
     due_date: date
     status: Literal["open", "done"]
+    # Only filled in when plans are listed
+    progress: Progress | None = None
 
 
 class PlanStatus(BaseModel):

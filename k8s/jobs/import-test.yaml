@@ -1,0 +1,30 @@
+# The Spark import as a one-off job, run on the made-up file with 4 deliberate errors.
+# It saves a report and shares marked as a test, and keeps any real students already stored.
+#
+#   docker compose -f backend/docker-compose.yml build import
+#   kind load docker-image --name class-checkin class-checkin-import:local
+#   kubectl apply -f k8s/jobs/import-test.yaml && kubectl logs -f job/import-test
+apiVersion: batch/v1
+kind: Job
+metadata: {name: import-test}
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      enableServiceLinks: false
+      restartPolicy: Never
+      containers:
+        - name: import
+          image: class-checkin-import:local
+          command:
+            - sh
+            - -c
+            - >-
+              python -m pipeline.make_test_file /tmp/errors.sav &&
+              python -m pipeline.extract /tmp/errors.sav /tmp/errors.parquet &&
+              python -m pipeline.import_pisa /tmp/errors.parquet --test --label 'Test file with deliberate errors'
+          envFrom: [{secretRef: {name: app-env}}]
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 4Gi}

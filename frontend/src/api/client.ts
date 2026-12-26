@@ -33,5 +33,6 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     }
     throw new ApiError(res.status, typeof detail === 'string' ? detail : res.statusText)
   }
-  return res.status === 204 ? (undefined as T) : res.json()
+  // 202: the answers are on the queue, there is nothing to read
+  return res.status === 202 || res.status === 204 ? (undefined as T) : res.json()
 }
