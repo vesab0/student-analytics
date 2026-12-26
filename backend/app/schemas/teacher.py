@@ -44,6 +44,7 @@ class QuestionOut(BaseModel):
     topic: str
     text: str
     in_template: bool
+    active: bool
     options: list[OptionOut]
 
 

@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { DEMO } from '../api/mode'
 import { useView } from '../auth/ViewContext'
 import { useAuth } from '../auth/AuthContext'
 
@@ -19,7 +20,7 @@ export default function AppLayout() {
         </nav>
         <div className="account small">
           <span className="muted">{user!.email}</span>
-          {!viewing && <button onClick={logout}>Switch role</button>}
+          {!viewing && <button onClick={logout}>{DEMO ? 'Switch role' : 'Log out'}</button>}
         </div>
       </aside>
       <main className="main">
@@ -31,7 +32,7 @@ export default function AppLayout() {
         )}
         <Outlet />
         <footer className="demo-note">
-          Demo without a backend: everything is saved in this browser only. Comparison data: OECD (2026), PISA 2025 Database.
+          {DEMO && 'Demo without a backend: everything is saved in this browser only. '}Comparison data: OECD (2026), PISA 2025 Database.
         </footer>
       </main>
     </div>

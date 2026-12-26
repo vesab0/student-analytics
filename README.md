@@ -3,7 +3,7 @@
 ### Working in the real app
 
 - **Accounts:** register, log in, log out, hashed passwords and a limit on failed logins
-- **Roles:** teacher and admin, and only admins can list users
+- **Roles:** teacher and admin, each with their own pages
 - **Admin setup:** the admin account is created at startup, with no default password
 - **Database:** all the planned tables exist, with rules that reject invalid data
 - **Question bank:** 24 PISA questions with their answer options, 12 of them marked for the ready-made check-in
@@ -11,20 +11,22 @@
 - **Import checks:** bad rows are rejected with a reason, every run saves a report, and the import stops if the maths results don't match the published ones
 - **Error test file:** 12 made-up students, 4 with deliberate errors, to show rejection in the demo
 - **Docker:** the API, PostgreSQL, Redis and the import all run in containers
-- **Tests:** 24 backend tests, all passing
+- **Tests:** backend tests (40 passing, 2 skipped)
+- **Teacher pages:** classes, check-ins, action plans and help requests
+- **Student pages:** the survey and asking for help
+- **Admin pages:** users, question bank and import reports
 
 ### Demo only (simulated in the browser, not connected to the backend)
 
-- **Teacher pages:** classes, check-ins, live results, report, "What if", action plans, follow-up questions and help requests
-- **Student pages:** the survey, the follow-up question and asking for help
-- **Admin pages:** users, question bank and import reports
+- **Teacher pages:** live results, report, "What if" and follow-up questions, plus the replay controls
 
 ## Per me run: 
 
 ```bash
 cd frontend
 npm install
-npm run demo
+npm run demo   # demo, no backend needed
+npm run dev    # real app, needs the backend: cd backend && docker compose up
 ```
 
 | Directory | Contents |

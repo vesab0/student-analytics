@@ -29,7 +29,7 @@ class Question(Base):
     active: Mapped[bool] = mapped_column(default=True, server_default="true")
 
     options: Mapped[list["QuestionOption"]] = relationship(
-        order_by="QuestionOption.position", cascade="all, delete-orphan"
+        order_by="QuestionOption.position", cascade="all, delete-orphan", lazy="selectin"
     )
 
 

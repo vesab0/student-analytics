@@ -2,16 +2,16 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { getSurvey, requestHelp, submitAnswers } from '../../api/checkins'
 import type { Answers } from '../../api/types'
+import { DEMO, uuid } from '../../api/mode'
 import { useApi } from '../../api/useApi'
 import { Status } from '../../components/ui'
 import { HELP_TOPICS } from '../../demo/pisa'
-import { newToken } from '../../demo/store'
 import { pct } from '../../format'
 
 export default function Survey() {
   const { token = '' } = useParams()
   const { data, error } = useApi(() => getSurvey(token), token)
-  const [id, setId] = useState(newToken)
+  const [id, setId] = useState(uuid)
   const [answers, setAnswers] = useState<Answers>({})
   const [sent, setSent] = useState(false)
   const [failed, setFailed] = useState('')
@@ -36,12 +36,12 @@ export default function Survey() {
           {data.questions.filter((q) => answers[q.code] !== undefined).map((q) => (
             <div key={q.code}>
               <p className="muted small">{q.text}</p>
-              <p>{q.options.find((o) => o.code === answers[q.code])!.label}: <strong>{pct(data.world[q.code][answers[q.code]])}</strong></p>
+              <p>{q.options.find((o) => o.code === answers[q.code])!.label}: {data.world[q.code]?.[answers[q.code]] !== undefined && <strong>, {pct(data.world[q.code][answers[q.code]])}</strong>}</p>
             </div>
           ))}
         </section>
         <AskForHelp key={id} token={token} />
-        <button onClick={() => { setId(newToken()); setAnswers({}); setSent(false); setFailed('') }}>Demo: answer as another student</button>
+        {DEMO && <button onClick={() => { setId(uuid()); setAnswers({}); setSent(false); setFailed('') }}>Demo: answer as another student</button>}
       </main>
     )
   }

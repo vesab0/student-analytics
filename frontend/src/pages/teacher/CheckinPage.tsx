@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteCheckin, getCheckin, isReplaying, listPlans, listQuestions, pauseConsumer, sendBad, setCheckinStatus, startReplay, stopReplay } from '../../api/checkins'
 import type { CheckinDetail, Report } from '../../api/types'
+import { DEMO } from '../../api/mode'
 import { useApi } from '../../api/useApi'
 import { CompareLegend, CompareList } from '../../components/CompareList'
 import FollowUps from '../../components/FollowUps'
@@ -18,7 +19,7 @@ export default function CheckinPage() {
   const id = Number(useParams().id)
   const readOnly = useReadOnly()
   const navigate = useNavigate()
-  const { data, error, reload } = useApi(() => getCheckin(id), `checkin:${id}`, 700)
+  const { data, error, reload } = useApi(() => getCheckin(id), `checkin:${id}`, DEMO ? 700 : 3000)
   const [failed, setFailed] = useState('')
   const [goal, setGoal] = useState<Goal>()
   if (!data) return <Status error={error} />
@@ -41,11 +42,13 @@ export default function CheckinPage() {
       {checkin.status === 'draft' ? <Draft codes={checkin.questions} /> : (
         <>
           {checkin.status === 'open' && !readOnly && <Share token={checkin.token} />}
-          {checkin.status === 'open' && !readOnly && <DemoControls data={data} run={run} reload={reload} />}
+          {DEMO && checkin.status === 'open' && !readOnly && <DemoControls data={data} run={run} reload={reload} />}
           <div className="stats">
             <Stat label="Answers" value={`${data.received} of ${classroom.size}`} />
-            <Stat label="Waiting to be processed" value={data.waiting} note={data.consumerPaused ? 'The consumer is stopped' : undefined} />
-            <Stat label="Rejected" value={data.rejected.length} />
+            {DEMO && <>
+              <Stat label="Waiting to be processed" value={data.waiting} note={data.consumerPaused ? 'The consumer is stopped' : undefined} />
+              <Stat label="Rejected" value={data.rejected.length} />
+            </>}
           </div>
           {data.rejected.length > 0 && (
             <details>
@@ -53,7 +56,14 @@ export default function CheckinPage() {
               <ul>{data.rejected.slice(-8).map((r, i) => <li key={i} className="small">{r.reason}</li>)}</ul>
             </details>
           )}
-          {data.report ? <ReportView data={data} report={data.report} /> : (
+          {!DEMO ? (
+            <>
+              <Card title="Results are not connected yet">
+                <p>The answers are saved. The backend can’t calculate the report yet.</p>
+              </Card>
+              <Plans id={id} codes={checkin.questions} />
+            </>
+          ) : data.report ? <ReportView data={data} report={data.report} /> : (
             <Card title="Waiting for 5 answers">
               <p>{data.received === 0 ? 'Nobody has answered yet.' : `${plural(data.received, 'student has', 'students have')} answered.`} Results stay hidden until 5 have, so nobody can be recognised.</p>
             </Card>
@@ -62,7 +72,7 @@ export default function CheckinPage() {
             <>
               <WhatIf id={id} report={data.report} received={data.received} onGoal={setGoal} />
               <FollowUps id={id} report={data.report} />
-              <Plans key={goal && `${goal.question}:${goal.goal}`} id={id} report={data.report} goal={goal} />
+              <Plans key={goal && `${goal.question}:${goal.goal}`} id={id} codes={data.report.results.map((r) => r.code)} goal={goal} />
             </>
           )}
         </>
@@ -169,13 +179,13 @@ function ReportView({ data, report }: { data: CheckinDetail; report: Report }) {
   )
 }
 
-function Plans({ id, report, goal }: { id: number; report: Report; goal?: Goal }) {
+function Plans({ id, codes, goal }: { id: number; codes: string[]; goal?: Goal }) {
   const readOnly = useReadOnly()
   const box = useRef<HTMLDivElement>(null)
   const hasGoal = Boolean(goal)
   useEffect(() => { if (hasGoal) box.current?.scrollIntoView({ block: 'start' }) }, [hasGoal])
   const { data, reload } = useApi(() => listPlans(id), `plans:${id}`)
-  const topics: PlanTopic[] = report.results.map((r) => [r.code, META[r.code].measure])
+  const topics: PlanTopic[] = codes.map((code) => [code, META[code].measure])
   return (
     <div ref={box}><Card title="Action plans">
       {data && <PlanList rows={data} topicsOf={() => topics} onChange={reload} />}

@@ -89,8 +89,12 @@ async def check_questions(db: AsyncSession, ids: list[int]) -> None:
 
 
 @router.get("/questions", response_model=list[QuestionOut])
-async def list_questions(db: AsyncSession = Depends(get_db), _: User = Teacher):
-    return (await db.scalars(select(Question).where(Question.active).order_by(Question.id))).all()
+async def list_questions(include_inactive: bool = False, db: AsyncSession = Depends(get_db), _: User = Teacher):
+    """Switched-off questions are only needed to show older check-ins that use them."""
+    query = select(Question).order_by(Question.id)
+    if not include_inactive:
+        query = query.where(Question.active)
+    return (await db.scalars(query)).all()
 
 
 # ---------- classes ----------

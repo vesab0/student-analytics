@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { updateQuestion } from '../../api/admin'
-import { listQuestions } from '../../api/checkins'
+import { listQuestions, updateQuestion } from '../../api/admin'
 import { useApi } from '../../api/useApi'
 import { Card, PageHead, Source, Status } from '../../components/ui'
 

@@ -75,7 +75,7 @@ export interface FollowUp {
 }
 
 export interface HelpRequest {
-  id: number
+  id: number | string
   class_id: number
   name: string
   topic: string
@@ -135,4 +135,5 @@ export interface ImportRun {
   stats: [label: string, value: number][]
   issues: { problem: string; count: string; handling: string }[]
   rejected: { row: number; reason: string }[]
+  seconds?: number
 }

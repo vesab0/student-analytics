@@ -1,25 +1,29 @@
 import { useState } from 'react'
 import { listImportRuns } from '../../api/admin'
+import { DEMO } from '../../api/mode'
 import { useApi } from '../../api/useApi'
 import { Card, PageHead, Select, Source, Stat, Status } from '../../components/ui'
 import { fmt } from '../../format'
 
 export default function Imports() {
   const { data, error } = useApi(listImportRuns, 'runs')
-  const [id, setId] = useState('1')
+  const [id, setId] = useState('')
   if (!data) return <Status error={error} />
-  const run = data.find((r) => String(r.id) === id)!
+  const run = data.find((r) => String(r.id) === id) ?? data[0]
+  if (!run) return <PageHead title="PISA import">Nothing has been imported yet. Imports start from the command line.</PageHead>
   const source = <Source kind={run.is_test ? 'sample' : 'pisa'} />
   return (
     <>
       <PageHead title="PISA import" source={source}>The report of each import. Imports start from the command line or as a Kubernetes job, not from this page.</PageHead>
-      <div className="filters"><Select label="Import" value={id} options={data.map((r) => [String(r.id), r.label])} onChange={setId} /></div>
-      <p className="muted small">
-        {run.is_test ? 'Invented rows that show how bad data will be rejected.' : 'The Spark import is not built yet. These counts come from the real PISA file and show what its report should say.'}
-      </p>
+      <div className="filters"><Select label="Import" value={String(run.id)} options={data.map((r) => [String(r.id), r.label])} onChange={setId} /></div>
+      {DEMO && (
+        <p className="muted small">
+          {run.is_test ? 'Invented rows that show how bad data will be rejected.' : 'The demo does not run the import. These counts come from the real PISA file and show what its report should say.'}
+        </p>
+      )}
       <div className="stats">
         {run.stats.map(([label, value]) => <Stat key={label} label={label} value={fmt(value)} />)}
-        <Stat label="Time taken" value="–" note="Measured by the real import" />
+        <Stat label="Time taken" value={run.seconds === undefined ? '–' : `${fmt(run.seconds)} s`} note={DEMO ? 'Measured by the real import' : undefined} />
       </div>
       {run.issues.length > 0 && (
         <Card title="Found and handled"><div className="scroll"><table>

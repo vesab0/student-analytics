@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { answerFollowUp, getFollowUp } from '../../api/checkins'
+import { DEMO, uuid } from '../../api/mode'
 import { useApi } from '../../api/useApi'
 import { Status } from '../../components/ui'
-import { newToken } from '../../demo/store'
 
 export default function FollowUp() {
   const { token = '' } = useParams()
   const { data, error } = useApi(() => getFollowUp(token), token)
-  const [id, setId] = useState(newToken)
+  const [id, setId] = useState(uuid)
   const [option, setOption] = useState<number | null>(null)
   const [sent, setSent] = useState(false)
   const [failed, setFailed] = useState('')
@@ -18,7 +18,7 @@ export default function FollowUp() {
       <main className="survey">
         <h1>Thank you</h1>
         <p>Your teacher will use the class’s answers to decide what to change.</p>
-        <button onClick={() => { setId(newToken()); setOption(null); setSent(false) }}>Demo: answer as another student</button>
+        {DEMO && <button onClick={() => { setId(uuid()); setOption(null); setSent(false) }}>Demo: answer as another student</button>}
       </main>
     )
   }

@@ -1,26 +1,22 @@
 import { Route, Routes } from 'react-router-dom'
-import Layout from './components/Layout'
+import './app.css'
 import ProtectedRoute from './components/ProtectedRoute'
-import Admin from './pages/Admin'
-import Dashboard from './pages/Dashboard'
+import StaffRoutes from './components/StaffRoutes'
 import Login from './pages/Login'
-import NotFound from './pages/NotFound'
 import Register from './pages/Register'
+import FollowUp from './pages/student/FollowUp'
+import Survey from './pages/student/Survey'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/s/:token" element={<Survey />} />
+      <Route path="/f/:token" element={<FollowUp />} />
       <Route element={<ProtectedRoute />}>
-        <Route element={<Layout />}>
-          <Route index element={<Dashboard />} />
-          <Route element={<ProtectedRoute role="admin" />}>
-            <Route path="/admin" element={<Admin />} />
-          </Route>
-        </Route>
+        <Route path="*" element={<StaffRoutes />} />
       </Route>
-      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }
