@@ -1,11 +1,3 @@
-"""Many students send at the same moment: python3 scripts/load_test.py http://localhost:8080
-
-Prints how long the API takes to accept an answer and how long until all are saved.
-With --pause the answers are queued while the consumer is stopped, so only saving is timed.
-It leaves test teachers and classes behind, so do not run it against real data.
-Start the system with a higher limit first: PUBLIC_MAX_REQUESTS=100000 docker compose up -d
-"""
-
 import argparse
 import json
 import secrets
@@ -15,7 +7,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 
-args = argparse.ArgumentParser(description=__doc__)
+args = argparse.ArgumentParser(description='Many students send at the same moment: python3 scripts/load_test.py http://localhost:8080')
 args.add_argument("url", nargs="?", default="http://localhost:8080")
 args.add_argument("--checkins", type=int, default=6, help="classes; each check-in goes to one Kafka partition")
 args.add_argument("--students", type=int, default=40, help="per class, 5 to 60")

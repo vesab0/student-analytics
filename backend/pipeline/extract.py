@@ -1,8 +1,3 @@
-"""Step 1 of the import: copy the columns we need from the PISA .sav file to Parquet.
-
-Spark cannot read SPSS files. Nothing is judged or removed here: Spark validates the rows,
-and row_number lets it say which row of the source file was rejected.
-"""
 import argparse
 import json
 import time
@@ -17,7 +12,6 @@ CHUNK_ROWS = 50_000
 
 
 def columns() -> dict[str, tuple[str, pa.DataType]]:
-    """Source column -> our name and type."""
     bank = json.loads(QUESTIONS.read_text(encoding="utf-8"))
     return {
         "CNT": ("country", pa.string()),
@@ -32,9 +26,7 @@ def columns() -> dict[str, tuple[str, pa.DataType]]:
 
 def to_arrow(values, type_: pa.DataType) -> pa.Array:
     if pa.types.is_string(type_):
-        # SPSS pads text with spaces and has no empty value for it
         return pa.array([v.strip() or None if isinstance(v, str) else None for v in values], type_)
-    # from_pandas turns NaN into null. The cast fails on a code like 2.5 instead of rounding it
     return pa.array(values, from_pandas=True).cast(type_)
 
 
@@ -64,13 +56,12 @@ def extract(source: Path, target: Path, chunk_rows: int = CHUNK_ROWS) -> int:
     if rows != meta.number_rows:
         partial.unlink()
         raise SystemExit(f"Read {rows} rows, but the file says it has {meta.number_rows}")
-    # A failed run never leaves a half-written file under the real name
     partial.replace(target)
     return rows
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Step 1 of the import: copy the columns we need from the PISA .sav file to Parquet.')
     parser.add_argument("source", type=Path)
     parser.add_argument("target", type=Path)
     args = parser.parse_args()

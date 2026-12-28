@@ -1,11 +1,3 @@
-"""How good is the maths estimate? Trains it again from the extract and tests it on Kosovo.
-
-    pip install -r pipeline/requirements-ml.txt
-    python -m pipeline.evaluate_model data/pisa/students.parquet data/pisa/evaluation.json
-
-Trained on the other countries, then adjusted on Kosovo. Every Kosovo student is tested
-by a model whose adjustment did not see their school.
-"""
 import argparse
 import json
 from pathlib import Path
@@ -61,7 +53,6 @@ def boosting(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
 
 
 def adjust(score: np.ndarray, truths: list[np.ndarray], schools: np.ndarray) -> np.ndarray:
-    """Platt scaling, fitted on other schools than the ones it is used on."""
     out = np.zeros(len(score))
     for train, test in GroupKFold(5).split(score, groups=schools):
         fitted = [LogisticRegression().fit(score[train, None], y[train]) for y in truths]
@@ -72,7 +63,6 @@ def adjust(score: np.ndarray, truths: list[np.ndarray], schools: np.ndarray) -> 
 
 
 def measures(predicted: np.ndarray, truths: list[np.ndarray], schools: np.ndarray) -> dict:
-    """Each of the ten maths scores is evaluated on its own, then the results are averaged."""
     flagged = predicted >= 0.5
     table = np.mean(
         [[(y & flagged).sum(), (~y & flagged).sum(), (y & ~flagged).sum(), (~y & ~flagged).sum()] for y in truths],
@@ -106,14 +96,13 @@ def measures(predicted: np.ndarray, truths: list[np.ndarray], schools: np.ndarra
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='How good is the maths estimate? Trains it again from the extract and tests it on Kosovo.')
     parser.add_argument("extract", type=Path)
     parser.add_argument("report", type=Path)
     args = parser.parse_args()
 
     students = pd.read_parquet(args.extract, columns=["country", "school_id", "gender", "weight", *PV, *TEMPLATE])
     students = students[students.school_id != REPLAY]
-    # Countries that were not asked one of the questions cannot teach the model
     asked = students.groupby("country")[TEMPLATE].count().min(axis=1)
     train = usable(students[(students.country != "KSV") & students.country.isin(asked[asked > 0].index)])
     kosovo = usable(students[students.country == "KSV"])
@@ -122,7 +111,6 @@ def main() -> None:
 
     report = {"trained_on": len(train), "questions": len(TEMPLATE)}
     weights = logistic(train, kosovo)
-    # The app's weights are centred per question, so its scores differ from these by a constant
     app_score = sum(
         np.select(
             [kosovo[c].fillna(-1).to_numpy() == o for o in MODEL["questions"][c]["codes"]],
@@ -143,7 +131,6 @@ def main() -> None:
             report[name]["by_gender"][str(int(code))] = {
                 k: part[k] for k in ("students", "actual_share", "predicted_share", "auc", "recall", "precision")
             }
-    # What always answering with Kosovo's own share would give, to compare with
     share = np.full(len(kosovo), np.mean(truths))
     baseline = measures(share, truths, schools)
     report["always_kosovo_average"] = {k: baseline[k] for k in ("brier", "school_error")}

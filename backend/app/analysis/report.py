@@ -1,8 +1,3 @@
-"""The numbers in a teacher's report. No database here: the same input always gives the same output.
-
-This is a port of frontend/src/demo/report.ts, and both must give the same numbers.
-The model and profiles in model.json come from frontend/scripts/build-demo-data.py.
-"""
 import json
 import math
 from dataclasses import dataclass
@@ -21,14 +16,12 @@ PROFILES = (
     ("Often absent", "Skips classes or whole days much more often than others"),
 )
 
-# The question each "What if" slider moves, and the questions that change with it
 FOCUS_QUESTIONS = {
     "skipping": ("ST062Q02TA", ["ST062Q01TA", "ST062Q02TA"]),
     "lateness": ("ST062Q03TA", ["ST062Q03TA"]),
     "phones": ("ST322Q01JA", ["ST322Q01JA"]),
 }
 
-# One student's answers: PISA code -> answer code
 Answers = dict[str, int]
 
 
@@ -38,12 +31,11 @@ class QuestionInfo:
     topic: str
     measure: str
     worse_when: str | None
-    options: list[tuple[int, str]]  # answer code and label, in order
-    counted: set[int]  # the answers that make up the share
+    options: list[tuple[int, str]]
+    counted: set[int]
 
 
 def margin(hits: int, n: int) -> tuple[float, float]:
-    """95% Wilson interval of a share, in percent."""
     z = 1.96
     p = hits / n
     mid = (p + z * z / (2 * n)) / (1 + z * z / n)
@@ -60,7 +52,6 @@ def verdict(worse_when: str | None, low: float, high: float, world: float) -> st
 
 
 def share(question: QuestionInfo, subs: list[Answers]) -> tuple[int, int, float]:
-    """How many answered, how many of those are counted, and the percentage."""
     given = [s[question.code] for s in subs if question.code in s]
     hits = sum(a in question.counted for a in given)
     return len(given), hits, 100 * hits / len(given) if given else 0.0
@@ -69,14 +60,13 @@ def share(question: QuestionInfo, subs: list[Answers]) -> tuple[int, int, float]
 def results(
     questions: list[QuestionInfo],
     subs: list[Answers],
-    benchmarks: dict[str, dict[str, dict[int, float]]],  # population -> code -> answer -> percent
+    benchmarks: dict[str, dict[str, dict[int, float]]],
     previous: list[Answers] | None,
 ) -> list[dict]:
     out = []
     for q in questions:
         world, kosovo = benchmarks["world"].get(q.code), benchmarks["kosovo"].get(q.code)
         n, hits, pct = share(q, subs)
-        # A question only a few answered stays hidden, or those students could be recognised
         if n < MIN_ANSWERS or world is None or kosovo is None:
             continue
         low, high = margin(hits, n)
@@ -104,9 +94,6 @@ def results(
     return out
 
 
-# ---------- maths estimate and profiles, from the ready-made questions ----------
-
-
 def model_questions(asked: list[str]) -> list[str]:
     return [code for code in TEMPLATE if code in asked]
 
@@ -123,7 +110,6 @@ def probability(total: float) -> float:
 
 
 def good_effect(q: QuestionInfo) -> float:
-    """The average effect of the answers that are not a problem, weighted as the world gives them."""
     data, weights = DATA["questions"][q.code], DATA["model"]["weights"][q.code]["options"]
     good = [
         (data["world"][i], weights[i])
@@ -136,7 +122,6 @@ def good_effect(q: QuestionInfo) -> float:
 def estimate(
     asked: list[str], subs: list[Answers], questions: dict[str, QuestionInfo], targets: dict[str, float]
 ) -> float:
-    """Estimated percentage below the basic maths level, if the class reached the targets."""
     changed: dict[str, float] = {}
     for focus, target in targets.items():
         main, affected = FOCUS_QUESTIONS[focus]

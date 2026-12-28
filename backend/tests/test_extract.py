@@ -11,7 +11,6 @@ from pipeline.extract import columns, extract
 
 
 def write_source(path, drop=(), **values):
-    """A tiny .sav file with 5 students and one column we do not need."""
     data = {}
     for name, (_, type_) in columns().items():
         data[name] = ["x"] * 5 if str(type_) == "string" else [1.0] * 5
@@ -26,9 +25,9 @@ def test_extract_keeps_order_and_types_across_chunks(tmp_path):
     assert table.num_columns == 40 and "UNUSED" not in table.column_names
     rows = table.to_pydict()
     assert rows["row_number"] == [1, 2, 3, 4, 5]
-    assert rows["student_id"] == ["00", "01", "02", "03", "04"]  # still text, zeros kept
+    assert rows["student_id"] == ["00", "01", "02", "03", "04"]
     assert rows["school_id"] == ["38300170", None, "a", "b", "c"]
-    assert rows["ST062Q01TA"] == [1, None, 3, 4, 9]  # a wrong code is left for Spark to reject
+    assert rows["ST062Q01TA"] == [1, None, 3, 4, 9]
 
 
 def test_extract_names_missing_columns(tmp_path):

@@ -1,5 +1,3 @@
-"""What the teacher's page shows about the queue. Kept in Redis, because it is short-lived."""
-
 from app.core.redis import redis_client
 
 HEARTBEAT = "consumer:alive"

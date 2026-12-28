@@ -1,4 +1,3 @@
-"""Write a small made-up .sav file with deliberate errors, to show that bad rows are rejected."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +6,6 @@ import pyreadstat
 
 from pipeline.extract import columns
 
-# Row in the file -> reason the import must give
 EXPECTED = {
     3: "Student ID already used in row 2",
     6: "Answer 9 does not exist for ST062Q02TA",
@@ -26,7 +24,6 @@ def make_test_file(target: Path) -> None:
         "CNTSCHID": ["383001"] * 6 + ["008001"] * 5 + [""],
         "CNTSTUID": [f"T{i}" for i in range(1, ROWS + 1)],
     }
-    # Good rows: three Kosovo students never skip and one does. In Albania two of four do
     data["ST062Q01TA"] = [1, 1, 1, 1, 2, 1, 2, 2, 1, 1, 1, 1]
     data["ST034Q01TA"] = [float("nan")] * ROWS
     data["CNTSTUID"][2] = "T2"
@@ -38,7 +35,7 @@ def make_test_file(target: Path) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Write a small made-up .sav file with deliberate errors, to show that bad rows are rejected.')
     parser.add_argument("target", type=Path)
     target = parser.parse_args().target
     make_test_file(target)

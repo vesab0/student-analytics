@@ -7,7 +7,6 @@ from app.main import app
 
 
 def from_new_address():
-    """A client with its own address, so earlier requests are not counted."""
     address = f"test-{uuid.uuid4().hex}"
     return AsyncClient(transport=ASGITransport(app=app, client=(address, 123)), base_url="http://test")
 
@@ -29,5 +28,4 @@ async def test_help_requests_have_a_lower_limit(monkeypatch):
         for _ in range(2):
             assert (await client.post("/public/survey/nope/help", json=body)).status_code == 404
         assert (await client.post("/public/survey/nope/help", json=body)).status_code == 429
-        # Other student pages still work
         assert (await client.get("/public/survey/nope")).status_code == 404

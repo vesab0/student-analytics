@@ -1,8 +1,3 @@
-"""rejected submissions
-
-Revision ID: 0004
-Revises: 0003
-"""
 from alembic import op
 import sqlalchemy as sa
 

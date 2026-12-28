@@ -47,7 +47,6 @@ async def test_bad_rows_are_rejected_and_the_rest_is_counted(spark, conn, test_f
     report = conn.execute(
         "SELECT status, rows_read, rows_saved, rows_rejected, answers_saved, issues FROM import_runs WHERE id = %s", [run]
     ).fetchone()
-    # One of the 24 questions is blank for everyone
     assert report[:5] == ("done", 12, 8, 4, 8 * 23)
     assert {i["problem"]: i["count"] for i in report[5]} == {"Question left blank": 8, "No school ID": 1}
 
@@ -59,14 +58,13 @@ async def test_bad_rows_are_rejected_and_the_rest_is_counted(spark, conn, test_f
     assert shares == [
         ("kosovo", 1, 75, 3), ("kosovo", 2, 25, 1), ("kosovo", 3, 0, 0), ("kosovo", 4, 0, 0),
         ("world", 1, 62.5, 5), ("world", 2, 37.5, 3), ("world", 3, 0, 0), ("world", 4, 0, 0),
-    ]  # fmt: skip
+    ]
     blank = conn.execute(
         "SELECT count(*) FROM benchmarks b JOIN questions q ON q.id = b.question_id "
         "WHERE import_run_id = %s AND pisa_code = 'ST034Q01TA'",
         [run],
     ).fetchone()
     assert blank == (0,)
-    # A test run never replaces the real students
     assert conn.execute("SELECT count(*) FROM pisa_students").fetchone() == stored
 
 

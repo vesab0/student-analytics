@@ -1,5 +1,4 @@
 services:
-  # The app in the browser: http://localhost:8080
   frontend:
     build: ../frontend
     image: class-checkin-frontend:local
@@ -14,12 +13,9 @@ services:
     image: class-checkin-backend:local
     env_file: .env
     environment:
-      # Believe the client address that the frontend's nginx sends
       FORWARDED_ALLOW_IPS: "*"
-      # Raised only for the load test
       PUBLIC_MAX_REQUESTS: ${PUBLIC_MAX_REQUESTS:-300}
     ports:
-      # Only this machine, so others reach the API through the frontend
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
@@ -37,7 +33,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # Saves the answers that the API puts on the queue. Starts after the API has run the migrations.
   consumer:
     image: class-checkin-backend:local
     command: python -m app.worker
@@ -51,7 +46,6 @@ services:
     volumes:
       - ./app:/code/app
 
-  # Runs on request only, for example: docker compose run --rm import python -m pipeline.import_pisa ...
   import:
     build:
       context: .
@@ -82,7 +76,6 @@ services:
       timeout: 3s
       retries: 10
 
-  # One broker without ZooKeeper, which is enough for development
   kafka:
     image: apache/kafka:4.1.0
     environment:
@@ -97,7 +90,6 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      # Three partitions, so up to three consumers can share the work
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     ports:

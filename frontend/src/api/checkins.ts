@@ -2,7 +2,6 @@ import * as fake from '../demo/fakeCheckins'
 import { DEMO } from './mode'
 import * as server from './serverCheckins'
 
-// Replay and the consumer controls only exist in the demo
 export { isReplaying, pauseConsumer, sendBad, startReplay, stopReplay, templateQuestions } from '../demo/fakeCheckins'
 
 export const listQuestions: typeof server.listQuestions = DEMO ? fake.listQuestions : server.listQuestions

@@ -1,5 +1,3 @@
-"""The producer side of the queue. Students' answers are published here and saved by the consumer."""
-
 import asyncio
 
 from aiokafka import AIOKafkaProducer
@@ -19,7 +17,6 @@ async def _connected() -> AIOKafkaProducer:
     global _producer
     async with _lock:
         if _producer is None:
-            # acks="all" and idempotence: an accepted answer is stored by Kafka, and only once per send
             producer = AIOKafkaProducer(
                 bootstrap_servers=settings.kafka_bootstrap_servers,
                 acks="all",
@@ -36,7 +33,6 @@ async def _connected() -> AIOKafkaProducer:
 
 
 async def publish(key: str, value: bytes) -> None:
-    """Returns once Kafka has the message. Messages with the same key stay in order."""
     try:
         async with asyncio.timeout(10):
             producer = await _connected()

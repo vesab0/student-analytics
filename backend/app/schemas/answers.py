@@ -1,11 +1,8 @@
-"""The message that travels through Kafka. The consumer trusts nothing it has not checked."""
-
 import uuid
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-# Limits match the database columns
 Id = Annotated[int, Field(ge=1, le=2**31 - 1)]
 Code = Annotated[int, Field(ge=0, le=32767)]
 

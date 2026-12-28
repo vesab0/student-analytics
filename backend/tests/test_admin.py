@@ -54,7 +54,6 @@ async def test_change_role_and_deactivate(client, admin):
     assert r.status_code == 200 and r.json()["role"] == "admin"
     r = await client.patch(f"/admin/users/{uid}", json={"role": "teacher", "is_active": False}, headers=ah)
     assert r.json()["is_active"] is False
-    # a deactivated account's existing token stops working
     assert (await client.get("/auth/me", headers=th)).status_code == 401
 
 

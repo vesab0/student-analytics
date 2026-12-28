@@ -48,12 +48,9 @@ class Report(BaseModel):
 class ReportOut(BaseModel):
     received: int
     report: Report | None
-    # Accepted answers the consumer has not processed yet
     waiting: int
-    # Why the consumer refused answers, oldest first
     rejected: list[str]
     consumer_running: bool
-    # Why there is no report although enough students answered
     unavailable: str | None = None
 
 
@@ -86,5 +83,4 @@ class FollowUpCount(BaseModel):
 class FollowUpResult(BaseModel):
     follow_up: FollowUpInfo
     answered: int
-    # Hidden until enough students have answered
     results: list[FollowUpCount] | None

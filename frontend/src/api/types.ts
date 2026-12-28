@@ -126,7 +126,6 @@ export interface CheckinDetail {
   consumerPaused: boolean
   replay: { sent: number; total: number; matches: boolean | null }
   report: Report | null
-  // Why there is no report although enough students answered
   unavailable?: string
 }
 

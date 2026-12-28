@@ -6,7 +6,6 @@ from app.models import Question, Submission, SubmissionAnswer
 
 
 async def answers_of(db: AsyncSession, checkin_id: int) -> list[calc.Answers]:
-    """One dictionary per student. Nothing says who they are, and the order means nothing."""
     rows = await db.execute(
         select(SubmissionAnswer.submission_id, Question.pisa_code, SubmissionAnswer.option_code)
         .join(Submission, Submission.id == SubmissionAnswer.submission_id)

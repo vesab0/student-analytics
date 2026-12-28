@@ -11,7 +11,6 @@ from tests.test_teacher import client, make_class, teacher  # noqa: F401
 
 @pytest.fixture
 async def benchmarks():
-    """A made-up import in which every answer of a question is equally common. Removed afterwards."""
     async with SessionLocal() as db:
         run = ImportRun(label="made-up shares", status="done")
         db.add(run)
@@ -33,7 +32,6 @@ async def benchmarks():
 
 
 async def open_checkin(client, h, room_id):  # noqa: F811
-    """With the ready-made questions, which the maths estimate needs."""
     bank = (await client.get("/teacher/questions", headers=h)).json()
     ids = [q["id"] for q in bank if q["in_template"]]
     body = {"title": uuid.uuid4().hex[:8], "class_id": room_id, "question_ids": ids}
@@ -68,7 +66,6 @@ async def test_report_is_hidden_until_five_answer(client, teacher, benchmarks): 
     report = (await get_report(client, teacher, checkin))["report"]
     assert len(report["results"]) == len(checkin["question_ids"])
     first = report["results"][0]
-    # Everyone answered "Never" to skipping a day, so the share of skippers is 0
     assert first["share"] == 0 and first["answered"] == 5 and first["options"][0]["count"] == 5
     assert first["world"] == pytest.approx(75) and first["verdict"] == "better"
     assert 0 <= report["risk"]["share"] <= 100

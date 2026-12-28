@@ -1,5 +1,3 @@
-"""Request limits for the pages that need no login, counted per client address in Redis."""
-
 from fastapi import Depends, HTTPException, Request, status
 from redis.asyncio import Redis
 
@@ -12,7 +10,7 @@ async def _count(redis: Redis, request: Request, name: str, limit: int, window: 
     key = f"limit:{name}:{ip}"
     pipe = redis.pipeline()
     pipe.incr(key)
-    pipe.expire(key, window, nx=True)  # the window starts at the first request
+    pipe.expire(key, window, nx=True)
     count, _ = await pipe.execute()
     if count > limit:
         raise HTTPException(

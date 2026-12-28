@@ -1,12 +1,3 @@
-"""Times the world and Kosovo comparison three ways: docker compose exec api python -m app.scripts.benchmark_query
-
-1. Calculated from the single answers in pisa_answers, without an index on the question
-2. The same query with an index, which is removed again afterwards
-3. Read from the benchmarks table that the Spark import fills, which is what the app does
-
-Needs the PISA import to have run. It changes no data.
-"""
-
 import asyncio
 import statistics
 
@@ -32,7 +23,7 @@ async def measure(conn, label: str, query: str, question: int) -> float:
     for _ in range(RUNS + 1):
         result = await conn.execute(text(f"EXPLAIN (ANALYZE, FORMAT JSON) {query}"), {"question": question})
         plans.append(result.scalar()[0])
-    plans = plans[1:]  # the first run only fills the cache
+    plans = plans[1:]
     milliseconds = statistics.median(p["Execution Time"] for p in plans)
     node, steps = plans[-1]["Plan"], []
     while node:
@@ -43,7 +34,6 @@ async def measure(conn, label: str, query: str, question: int) -> float:
 
 
 async def main() -> None:
-    # VACUUM cannot run inside a transaction
     async with engine.connect() as conn:
         conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
         await conn.execute(text("VACUUM ANALYZE pisa_answers"))
@@ -57,7 +47,7 @@ async def main() -> None:
         await conn.execute(text(INDEX))
         after = await measure(conn, "With index", RAW, question)
         precalculated = await measure(conn, "From the benchmarks table", PRECALCULATED, question)
-        await conn.rollback()  # removes the index
+        await conn.rollback()
     print(f"Index: {before / after:.1f} times faster. Benchmarks table: {before / precalculated:.0f} times faster")
     await engine.dispose()
 

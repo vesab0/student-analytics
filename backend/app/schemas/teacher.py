@@ -90,7 +90,6 @@ class LatestResult(BaseModel):
     title: str
     pct: float
     reached: bool
-    # The change is small enough to be chance
     unsure: bool
 
 
@@ -109,7 +108,6 @@ class PlanOut(BaseModel):
     goal: int | None
     due_date: date
     status: Literal["open", "done"]
-    # Only filled in when plans are listed
     progress: Progress | None = None
 
 

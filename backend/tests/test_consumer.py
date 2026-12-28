@@ -33,7 +33,6 @@ async def test_answers_wait_until_the_consumer_runs(client, open_checkin, queue)
     state = await page(client, checkin, h)
     assert (state["received"], state["waiting"]) == (0, 1)
 
-    # Accepted before closing, so it counts although it is processed after
     await client.post(f"/teacher/checkins/{checkin['id']}/close", headers=h)
     assert await queue.consume() == [None]
     state = await page(client, checkin, h)

@@ -9,7 +9,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: api}
 spec:
-  # The API keeps nothing in memory, so copies can be added
   replicas: 2
   selector: {matchLabels: {app: api}}
   template:
@@ -17,7 +16,6 @@ spec:
     spec:
       enableServiceLinks: false
       initContainers:
-        # The setup job creates the tables; wait for it instead of running migrations in every copy
         - name: wait-for-database
           image: class-checkin-backend:local
           command: [sh, -c, 'until alembic current 2>/dev/null | grep -q head; do sleep 3; done']
@@ -27,7 +25,6 @@ spec:
           image: class-checkin-backend:local
           command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000"]
           envFrom: [{secretRef: {name: app-env}}]
-          # Only the frontend can reach this service, so its client address header is trusted
           env: [{name: FORWARDED_ALLOW_IPS, value: "*"}]
           ports: [{containerPort: 8000}]
           readinessProbe:

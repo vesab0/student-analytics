@@ -6,7 +6,6 @@ from app.worker.save import handle
 
 
 class Queue:
-    """Stands in for Kafka. Messages are processed at once, unless the consumer is paused."""
 
     def __init__(self):
         self.paused = False

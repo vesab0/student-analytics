@@ -1,8 +1,3 @@
-"""Step 2 of the import: validate, transform and aggregate with Spark, then load PostgreSQL.
-
-Students and answers first go to staging tables. One transaction then replaces the old data,
-so the app never sees a half-finished import, and running it twice gives the same result.
-"""
 import argparse
 import json
 import os
@@ -18,10 +13,7 @@ REPLAY_SCHOOL = "38300170"
 LEVEL_2 = 420.07
 SCORES = [f"pv{i}_math" for i in range(1, 11)]
 STUDENT_COLUMNS = ["student_id", "school_id", "country", "gender", "weight", *SCORES]
-# Kosovo and enough nearby countries for about 2 million answers, for the performance test.
-# The averages always use every country.
 STORED_COUNTRIES = ["KSV", "ALB", "BGR", "GRC", "HRV", "HUN", "ITA", "MKD", "MNE", "ROU", "SRB", "SVN", "TUR"]
-# Published results: maths average and percentage below Level 2
 PUBLISHED = {"world": (429, 50), "kosovo": (350, 85)}
 IMPORT_LOCK = 2025
 
@@ -84,7 +76,6 @@ def load_bank(conn: psycopg.Connection) -> list[Question]:
 
 
 def validate(df: DataFrame, bank: list[Question]) -> DataFrame:
-    """Add a `reason` column: NULL for a good row, otherwise everything that is wrong with it."""
     first_row = F.min("row_number").over(Window.partitionBy("student_id"))
     given = sum(F.col(s).isNotNull().cast("int") for s in SCORES)
     checks = [
@@ -116,7 +107,6 @@ def validate(df: DataFrame, bank: list[Question]) -> DataFrame:
 
 
 def to_answers(students: DataFrame, bank: list[Question]) -> DataFrame:
-    """One wide row per student becomes one row per answer. Blank answers are left out."""
     pairs = ", ".join(f"{q.id}, `{q.code}`" for q in bank)
     return students.select(
         "student_id",
@@ -128,18 +118,12 @@ def to_answers(students: DataFrame, bank: list[Question]) -> DataFrame:
 
 
 def weighted_shares(answers: DataFrame, bank: list[Question]) -> DataFrame:
-    """Percentage of each answer per question, for the world and for Kosovo.
-
-    The weights of every country add up to the same total, so each country counts equally.
-    The replay school is left out, or the demo would compare it with itself.
-    """
     compared = answers.where(~F.col("school_id").eqNullSafe(REPLAY_SCHOOL))
     counted = (
         compared.withColumn("population", F.explode(F.expr("IF(country = 'KSV', array('world','kosovo'), array('world'))")))
         .groupBy("population", "question_id", "option_code")
         .agg(F.sum("weight").alias("weight"), F.count("*").alias("answers"))
     )
-    # Options nobody chose get a share of 0 instead of being absent
     options = ", ".join(f"({q.id}, {o}S)" for q in bank for o in q.options)
     every_option = answers.sparkSession.sql(f"SELECT * FROM VALUES {options} AS t(question_id, option_code)")
     asked = counted.select("population", "question_id").distinct()
@@ -148,14 +132,12 @@ def weighted_shares(answers: DataFrame, bank: list[Question]) -> DataFrame:
         asked.join(every_option, "question_id")
         .join(counted, ["population", "question_id", "option_code"], "left")
         .fillna(0, ["weight", "answers"])
-        # Spark adds in a different order each run, so the last digits vary without rounding
         .withColumn("share", F.round(100 * F.col("weight") / total, 6))
         .select("population", "question_id", "option_code", "share", F.col("answers").cast("int"))
     )
 
 
 def maths_results(students: DataFrame) -> dict[str, tuple[float, float]]:
-    """Average and percentage below Level 2. Calculated with each of the ten scores, then averaged."""
 
     def average(values) -> F.Column:
         return sum(F.sum(v * F.col("weight")) for v in values) / (len(SCORES) * F.sum("weight"))
@@ -180,7 +162,6 @@ def check_published(results: dict[str, tuple[float, float]]) -> None:
 
 
 def quality(checked: DataFrame, bank: list[Question]) -> dict[str, int]:
-    """All counts in one pass. Everything except `read` and `rejected` is about accepted rows."""
     good = F.col("reason").isNull()
     answered = sum(F.col(q.code).isNotNull().cast("int") for q in bank)
 
@@ -215,7 +196,6 @@ def issues(q: dict[str, int], questions: int) -> list[dict]:
 
 
 def publish(conn: psycopg.Connection, run_id: int, q: dict[str, int], found: list[dict], is_test: bool) -> None:
-    """Make the new data visible, all at once."""
     with conn.transaction():
         conn.execute(
             "INSERT INTO benchmarks (import_run_id, population, question_id, option_code, share, answers) "
@@ -230,7 +210,6 @@ def publish(conn: psycopg.Connection, run_id: int, q: dict[str, int], found: lis
                 "INSERT INTO pisa_answers (student_id, question_id, option_code, weight) "
                 "SELECT student_id, question_id, option_code, weight FROM staging.pisa_answers"
             )
-        # now() would give the time this transaction began, leaving out the load itself
         conn.execute(
             "UPDATE import_runs SET status = 'done', finished_at = clock_timestamp(), rows_read = %s, rows_saved = %s, "
             "rows_rejected = %s, answers_saved = %s, issues = %s WHERE id = %s",
@@ -286,7 +265,7 @@ def run_import(spark: SparkSession, source: Path, label: str, is_test: bool = Fa
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Step 2 of the import: validate, transform and aggregate with Spark, then load PostgreSQL.')
     parser.add_argument("source", type=Path, help="Parquet file written by pipeline.extract")
     parser.add_argument("--label", default="PISA 2025 student file")
     parser.add_argument("--test", action="store_true", help="save only the report and shares, keep the stored students")

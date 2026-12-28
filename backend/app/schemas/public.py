@@ -12,7 +12,6 @@ HELP_TOPICS = (
     "Something else",
 )
 
-# What each follow-up asks. The same wording as the demo.
 FOCUS = {
     "skipping": {
         "ask": "Many of us skipped classes lately. What would help you most to come to every class?",
@@ -56,7 +55,6 @@ class SurveyQuestion(BaseModel):
     topic: str
     text: str
     options: list[OptionOut]
-    # Share of PISA students (percent) who chose each option code, if benchmarks are loaded
     world: dict[int, float] | None = None
 
 

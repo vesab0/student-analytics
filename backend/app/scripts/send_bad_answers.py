@@ -1,10 +1,3 @@
-"""Puts faulty messages straight on the queue, to show that the consumer rejects them.
-
-    docker compose exec api python -m app.scripts.send_bad_answers <check-in number>
-
-The check-in's page then lists each rejection with its reason.
-"""
-
 import asyncio
 import sys
 import uuid

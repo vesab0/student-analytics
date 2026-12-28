@@ -1,4 +1,3 @@
-"""A check-in's results, "What if", follow-up questions and progress towards goals."""
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -31,7 +30,6 @@ NO_BENCHMARKS = "There is nothing to compare with yet. An admin needs to run the
 
 
 async def checkin_questions(db: AsyncSession, checkin_id: int) -> dict[int, calc.QuestionInfo]:
-    """The check-in's questions in order, by question number."""
     rows = await db.scalars(
         select(Question)
         .join(CheckinQuestion, CheckinQuestion.question_id == Question.id)
@@ -52,7 +50,6 @@ async def checkin_questions(db: AsyncSession, checkin_id: int) -> dict[int, calc
 
 
 async def benchmarks_for(db: AsyncSession, question_ids: list[int]) -> dict | None:
-    """Shares from the newest real import. None if there has not been one."""
     run_id = await db.scalar(
         select(ImportRun.id)
         .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
@@ -132,9 +129,6 @@ async def what_if(checkin_id: int, body: WhatIfIn, db: AsyncSession = Depends(ge
     return WhatIfOut(
         now=calc.estimate(asked, subs, by_code, {}), then=calc.estimate(asked, subs, by_code, body.targets)
     )
-
-
-# ---------- follow-up questions ----------
 
 
 async def follow_up_out(db: AsyncSession, found: FollowUp) -> FollowUpResult:

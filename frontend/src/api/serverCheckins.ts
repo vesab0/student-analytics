@@ -1,4 +1,3 @@
-// The backend identifies questions by number, the pages by PISA code. This file translates.
 import type * as fake from '../demo/fakeCheckins'
 import { META } from '../demo/pisa'
 import { request } from './client'
@@ -46,7 +45,6 @@ interface ServerPlan {
   progress: { start: number; latest: { title: string; pct: number; reached: boolean; unsure: boolean } | null } | null
 }
 
-// A question's number and code never change, so they are only fetched again when one is missing
 let known: ServerQuestion[] = []
 const fetchQuestions = async () => (known = await request<ServerQuestion[]>('/teacher/questions?include_inactive=true'))
 
@@ -181,8 +179,6 @@ export const setHelpStatus = (id: HelpRequest['id'], status: HelpRequest['status
 
 export const deleteHelp = (id: HelpRequest['id']) => send('DELETE', `/teacher/help/${id}`)
 
-// ---------- students: the link's token is the only key ----------
-
 interface ServerSurvey {
   title: string
   open: boolean
@@ -191,7 +187,6 @@ interface ServerSurvey {
 
 export async function getSurvey(token: string) {
   const survey = await request<ServerSurvey>(`/public/survey/${encodeURIComponent(token)}`)
-  // Students get no PISA codes, so here the question number stands in for the code
   return {
     title: survey.title,
     open: survey.open,
@@ -232,5 +227,4 @@ export const closeFollowUp = (id: number) => send('POST', `/teacher/follow-ups/$
 
 export const deleteFollowUp = (id: number) => send('DELETE', `/teacher/follow-ups/${id}`)
 
-// Made-up answers only make sense in the demo, where the button for them is
 export const addMadeUpFollowUpAnswers: typeof fake.addMadeUpFollowUpAnswers = () => Promise.reject(new Error('Only in the demo'))

@@ -1,4 +1,3 @@
-# Creates the tables, the question bank and the admin account
 apiVersion: batch/v1
 kind: Job
 metadata: {name: setup}

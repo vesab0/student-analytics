@@ -10,7 +10,6 @@ from app.db.session import engine
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # The producer connects on the first answer, so the API also starts when Kafka is down
     yield
     await kafka.stop()
 

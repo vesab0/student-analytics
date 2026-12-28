@@ -24,15 +24,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const res = await fetch(`${BASE}${path}`, { ...init, headers })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    // Validation errors arrive as a list, the others as a sentence
     const detail = Array.isArray(body?.detail) ? body.detail[0]?.msg?.replace(/^Value error, /, '') : body?.detail
-    // The login ran out or the account was switched off
     if (res.status === 401 && token) {
       tokenStore.clear()
       location.assign('/login')
     }
     throw new ApiError(res.status, typeof detail === 'string' ? detail : res.statusText)
   }
-  // 202: the answers are on the queue, there is nothing to read
   return res.status === 202 || res.status === 204 ? (undefined as T) : res.json()
 }

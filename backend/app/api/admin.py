@@ -15,9 +15,6 @@ Admin = Depends(require_role("admin"))
 REJECTED_SHOWN = 100
 
 
-# ---------- users ----------
-
-
 @router.get("/users", response_model=list[UserOut])
 async def list_users(db: AsyncSession = Depends(get_db), _: User = Admin):
     return (await db.scalars(select(User).order_by(User.id))).all()
@@ -25,7 +22,6 @@ async def list_users(db: AsyncSession = Depends(get_db), _: User = Admin):
 
 @router.patch("/users/{user_id}", response_model=UserOut)
 async def update_user(user_id: int, body: UserPatch, db: AsyncSession = Depends(get_db), admin: User = Admin):
-    # An admin cannot lock themselves out, so at least one admin always remains
     if user_id == admin.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "You cannot change your own account")
     user = await db.get(User, user_id)
@@ -37,12 +33,8 @@ async def update_user(user_id: int, body: UserPatch, db: AsyncSession = Depends(
     return user
 
 
-# ---------- question bank ----------
-
-
 @router.get("/questions", response_model=list[AdminQuestionOut])
 async def list_questions(db: AsyncSession = Depends(get_db), _: User = Admin):
-    """Every question, including switched-off ones."""
     return (await db.scalars(select(Question).order_by(Question.id))).all()
 
 
@@ -58,9 +50,6 @@ async def update_question(
     await db.commit()
     await db.refresh(question, ["options"])
     return question
-
-
-# ---------- import reports ----------
 
 
 @router.get("/imports", response_model=list[ImportRunOut])

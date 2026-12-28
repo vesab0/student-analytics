@@ -1,5 +1,3 @@
-"""The consumer: python -m app.worker"""
-
 import asyncio
 import logging
 import signal
@@ -22,7 +20,6 @@ async def start() -> AIOKafkaConsumer:
             settings.answers_topic,
             bootstrap_servers=settings.kafka_bootstrap_servers,
             group_id=GROUP,
-            # The position moves only after the database has the answer
             enable_auto_commit=False,
             auto_offset_reset="earliest",
         )
@@ -56,7 +53,6 @@ async def consume() -> None:
                         reason = await handle(db, message.value)
                     break
                 except Exception:
-                    # For example the database is down. Try the same message again, do not skip it.
                     log.exception("Could not save a message, trying again")
                     await asyncio.sleep(2)
             if reason:

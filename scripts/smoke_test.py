@@ -1,9 +1,3 @@
-"""Checks a running system from the outside: python3 scripts/smoke_test.py http://localhost:8080
-
-It goes through the frontend, the API, Kafka, the consumer and the database. Needs no extra libraries.
-It leaves a test teacher and class behind, so do not run it against real data.
-"""
-
 import json
 import secrets
 import sys

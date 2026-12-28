@@ -1,5 +1,3 @@
-"""Endpoints for students. No login: the link's token is the only key."""
-
 import uuid
 from datetime import datetime, timezone
 
@@ -45,7 +43,6 @@ def bad_link() -> HTTPException:
 
 
 async def shown_checkin(db: AsyncSession, token: str) -> Checkin:
-    """A check-in is visible to students once it has been opened."""
     query = select(Checkin).where(Checkin.public_token == token, Checkin.status != "draft")
     checkin = await db.scalar(query)
     if checkin is None:
@@ -101,12 +98,10 @@ async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/survey/{token}/answers", status_code=status.HTTP_202_ACCEPTED)
 async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(get_db)):
-    """Checks the answers and puts them on the queue. The consumer checks again and saves them."""
     checkin = await shown_checkin(db, token)
     if checkin.status == "closed":
         raise HTTPException(status.HTTP_409_CONFLICT, "This check-in is closed")
 
-    # The same browser sending twice is not an error
     existing = await db.get(Submission, body.id)
     if existing is not None:
         if existing.checkin_id != checkin.id:
@@ -134,7 +129,6 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, f"Answer {code} does not exist for question {question_id}"
             )
 
-    # Tell the student now if the class is full. Answers still on the queue take places too.
     size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
     saved = await db.scalars(select(Submission.id).where(Submission.checkin_id == checkin.id))
     taken = {str(i) for i in saved} | await queue_state.pending(checkin.id)
@@ -148,7 +142,6 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
         received_at=datetime.now(timezone.utc),
         answers=body.answers,
     )
-    # Marked before publishing, because the consumer may be quicker than the next line
     await queue_state.add_pending(checkin.id, str(body.id))
     try:
         await kafka.publish(str(checkin.id), message.model_dump_json().encode())
@@ -162,14 +155,10 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
     "/survey/{token}/help", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(limit_help)]
 )
 async def ask_for_help(token: str, body: HelpIn, db: AsyncSession = Depends(get_db)):
-    """Linked to the class only, never to a submission, so it cannot reveal someone's answers."""
     checkin = await shown_checkin(db, token)
     db.add(HelpRequest(class_id=checkin.class_id, name=body.name, topic=body.topic, message=body.message))
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-# ---------- follow-up question ----------
 
 
 async def get_follow_up(db: AsyncSession, token: str, lock: bool = False) -> FollowUp:

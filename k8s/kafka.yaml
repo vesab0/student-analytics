@@ -3,7 +3,6 @@ kind: Service
 metadata: {name: kafka}
 spec:
   clusterIP: None
-  # The broker has to find itself by name before it is ready
   publishNotReadyAddresses: true
   selector: {app: kafka}
   ports: [{name: clients, port: 9092}, {name: controller, port: 9093}]
@@ -18,7 +17,6 @@ spec:
   template:
     metadata: {labels: {app: kafka}}
     spec:
-      # Otherwise Kubernetes adds KAFKA_PORT, which the Kafka image reads as a setting
       enableServiceLinks: false
       securityContext: {fsGroup: 1000}
       containers:

@@ -1,4 +1,3 @@
-# Builds the React app, then serves it with nginx, which also passes /api on to the backend
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -13,7 +13,6 @@ ADD --chmod=644 --checksum=sha256:9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca
 
 COPY requirements.txt .
 COPY pipeline/requirements.txt pipeline/requirements.txt
-# PySpark starts Java through a script that needs ps
 RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements.txt -r pipeline/requirements.txt
 

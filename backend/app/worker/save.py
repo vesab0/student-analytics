@@ -1,8 +1,3 @@
-"""Checks one message and saves it, or records why it was rejected.
-
-Kafka can deliver a message again (for example after a crash), so saving one twice must change nothing.
-"""
-
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
@@ -25,7 +20,6 @@ from app.schemas.answers import AnswerMessage
 
 
 async def handle(db: AsyncSession, raw: bytes) -> str | None:
-    """Commits the result. Returns the reason if the message was rejected."""
     try:
         message = AnswerMessage.model_validate_json(raw)
     except ValidationError:
@@ -34,11 +28,10 @@ async def handle(db: AsyncSession, raw: bytes) -> str | None:
         await db.commit()
         return reason
 
-    # Locked until commit, so two consumers cannot both take the last place in a class
     checkin = await db.scalar(select(Checkin).where(Checkin.id == message.checkin_id).with_for_update())
     existing = await db.get(Submission, message.submission_id)
     if existing and (existing.checkin_id, existing.received_at) == (message.checkin_id, message.received_at):
-        reason = None  # this very message was saved before
+        reason = None
     else:
         reason = await _problem(db, checkin, existing, message)
         if reason:
@@ -59,7 +52,6 @@ async def _problem(
         return "Repeated submission"
     if checkin.status == "draft":
         return "The check-in is not open"
-    # Answers accepted before closing still count, even if they are processed after it
     if checkin.closed_at is not None and message.received_at > checkin.closed_at:
         return "The check-in was already closed"
 
@@ -100,7 +92,6 @@ async def _save(db: AsyncSession, message: AnswerMessage) -> None:
         SubmissionAnswer(submission_id=message.submission_id, question_id=q, option_code=c)
         for q, c in message.answers.items()
     )
-    # One statement for all the answers: a round trip per question slowed the consumer down
     totals = insert(CheckinTotal).values(
         [
             {

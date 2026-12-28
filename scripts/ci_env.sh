@@ -1,5 +1,4 @@
 #!/bin/sh
-# Writes backend/.env with random secrets for a test run. It never overwrites an existing one.
 set -eu
 cd "$(dirname "$0")/../backend"
 if [ -e .env ]; then

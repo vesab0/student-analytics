@@ -1,7 +1,5 @@
-/** The demo runs in the browser with made-up data. Every other mode talks to the backend. */
 export const DEMO = import.meta.env.MODE === 'demo'
 
-/** A random UUID. crypto.randomUUID only exists on https and localhost, and students may use neither. */
 export function uuid() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   bytes[6] = (bytes[6] & 0x0f) | 0x40

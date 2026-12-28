@@ -97,7 +97,6 @@ function Share({ token }: { token: string }) {
       </div>
       <details>
         <summary>Show a QR code for phones</summary>
-        {/* Dark on white with a margin, so cameras can read it in dark mode too */}
         <QRCodeSVG className="qr" value={url} size={240} marginSize={4} title="QR code of the student link" />
       </details>
       <p className="muted small">Students don’t log in or give a name.</p>

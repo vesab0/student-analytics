@@ -13,7 +13,6 @@ from app.scripts import create_admin, seed_questions
 
 @pytest.fixture
 async def db():
-    """A session whose changes are never saved."""
     async with SessionLocal() as session:
         yield session
         await session.rollback()
@@ -49,7 +48,6 @@ async def test_question_bank_is_complete(db, bank):
     assert sum(q.in_template for q in stored) == 12
     options = (await db.execute(select(func.count()).select_from(QuestionOption))).scalar_one()
     assert options == sum(len(q["options"]) for q in expected)
-    # Bullying questions are sensitive, so the ready-made check-in must not include them
     assert not any(q.in_template for q in stored if q.topic == "Bullying")
 
 

@@ -126,10 +126,8 @@ async def test_action_plans(client, teacher):
     r = await client.post(url, json={"text": "Talk about lateness", "due_date": due}, headers=teacher)
     assert r.status_code == 201 and r.json()["status"] == "open"
     plan_id = r.json()["id"]
-    # a goal needs a question
     r = await client.post(url, json={"text": "x", "goal": 10, "due_date": due}, headers=teacher)
     assert r.status_code == 422
-    # a question outside the check-in is refused
     r = await client.post(url, json={"text": "x", "question_id": 999999, "due_date": due}, headers=teacher)
     assert r.status_code == 422
     r = await client.patch(f"/teacher/plans/{plan_id}", json={"status": "done"}, headers=teacher)

@@ -70,5 +70,4 @@ class ImportRunOut(BaseModel):
     rows_rejected: int
     answers_saved: int
     issues: list[dict]
-    # The first rows only. rows_rejected has the full count.
     rejected: list[RejectedRowOut]

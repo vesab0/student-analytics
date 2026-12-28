@@ -61,7 +61,6 @@ class CheckinQuestion(Base):
 
 
 class Submission(Base):
-    """One anonymous student's answers. The ID comes from the browser, so a repeat is recognised."""
 
     __tablename__ = "submissions"
     __table_args__ = (CheckConstraint("source IN ('live','replay','sample')", name="ck_submissions_source"),)
@@ -84,7 +83,6 @@ class SubmissionAnswer(Base):
 
 
 class RejectedSubmission(Base):
-    """Answers the consumer refused, and why. Unique so a redelivered message is listed once."""
 
     __tablename__ = "rejected_submissions"
     __table_args__ = (UniqueConstraint("submission_id", "received_at", name="uq_rejected_submissions_message"),)
@@ -98,7 +96,6 @@ class RejectedSubmission(Base):
 
 
 class CheckinTotal(Base):
-    """Live totals, updated by the consumer. Repeats what submission_answers holds, for speed."""
 
     __tablename__ = "checkin_totals"
     __table_args__ = (
@@ -159,7 +156,6 @@ class FollowUpAnswer(Base):
 
 
 class HelpRequest(Base):
-    """Never linked to a submission. The ID is random because a counter would reveal the order."""
 
     __tablename__ = "help_requests"
     __table_args__ = (CheckConstraint("status IN ('new','talked','done')", name="ck_help_requests_status"),)

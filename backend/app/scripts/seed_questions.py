@@ -1,4 +1,3 @@
-"""Add missing questions to the bank. Existing ones stay untouched, so admin edits survive a restart."""
 import asyncio
 import json
 from pathlib import Path

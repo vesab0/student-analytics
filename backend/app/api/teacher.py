@@ -34,9 +34,6 @@ def not_found(what: str) -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
 
 
-# ---------- helpers: every lookup is limited to the teacher's own rows ----------
-
-
 async def own_class(db: AsyncSession, teacher: User, class_id: int) -> Classroom:
     room = await db.scalar(select(Classroom).where(Classroom.id == class_id, Classroom.teacher_id == teacher.id))
     if room is None:
@@ -87,19 +84,12 @@ async def check_questions(db: AsyncSession, ids: list[int]) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "One of the questions is not available")
 
 
-# ---------- question bank ----------
-
-
 @router.get("/questions", response_model=list[QuestionOut])
 async def list_questions(include_inactive: bool = False, db: AsyncSession = Depends(get_db), _: User = Teacher):
-    """Switched-off questions are only needed to show older check-ins that use them."""
     query = select(Question).order_by(Question.id)
     if not include_inactive:
         query = query.where(Question.active)
     return (await db.scalars(query)).all()
-
-
-# ---------- classes ----------
 
 
 @router.get("/classes", response_model=list[ClassOut])
@@ -151,9 +141,6 @@ async def delete_class(class_id: int, db: AsyncSession = Depends(get_db), teache
     await db.delete(room)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-# ---------- check-ins ----------
 
 
 @router.get("/checkins", response_model=list[CheckinOut])
@@ -240,9 +227,6 @@ async def delete_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), te
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# ---------- action plans ----------
-
-
 async def check_plan(db: AsyncSession, checkin: Checkin, body: PlanIn) -> None:
     if body.question_id is not None:
         in_checkin = await db.scalar(
@@ -266,7 +250,6 @@ async def check_plan(db: AsyncSession, checkin: Checkin, body: PlanIn) -> None:
 
 
 async def progress(db: AsyncSession, checkin: Checkin, plan: ActionPlan) -> dict | None:
-    """Where the class was when the goal was set, and where the latest later check-in shows it is."""
     if plan.goal is None or plan.question_id is None:
         return None
     question = await db.get(Question, plan.question_id)
@@ -348,9 +331,6 @@ async def delete_plan(plan_id: int, db: AsyncSession = Depends(get_db), teacher:
     await db.delete(await own_plan(db, teacher, plan_id))
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-# ---------- help requests ----------
 
 
 async def own_help(db: AsyncSession, teacher: User, request_id: uuid.UUID) -> tuple[HelpRequest, Classroom]:

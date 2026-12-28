@@ -5,7 +5,6 @@ from app.db.session import Base
 
 
 def option_fk(ondelete: str | None = None) -> ForeignKeyConstraint:
-    """An answer must be one of the allowed options of its own question."""
     return ForeignKeyConstraint(
         ["question_id", "option_code"],
         ["question_options.question_id", "question_options.code"],
@@ -21,9 +20,7 @@ class Question(Base):
     pisa_code: Mapped[str] = mapped_column(String(20), unique=True)
     topic: Mapped[str] = mapped_column(String(50))
     text: Mapped[str] = mapped_column(String(500))
-    # What the share of the counted options means, e.g. "Skipped at least one class"
     measure: Mapped[str] = mapped_column(String(200))
-    # Which direction of that share is bad news. NULL means neither (homework, AI use)
     worse_when: Mapped[str | None] = mapped_column(String(4))
     in_template: Mapped[bool] = mapped_column(default=False, server_default="false")
     active: Mapped[bool] = mapped_column(default=True, server_default="true")
@@ -41,5 +38,4 @@ class QuestionOption(Base):
     code: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
     label: Mapped[str] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(SmallInteger)
-    # Whether this option counts towards the question's measure
     counted: Mapped[bool]
