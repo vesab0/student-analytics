@@ -16,6 +16,8 @@ services:
     environment:
       # Believe the client address that the frontend's nginx sends
       FORWARDED_ALLOW_IPS: "*"
+      # Raised only for the load test
+      PUBLIC_MAX_REQUESTS: ${PUBLIC_MAX_REQUESTS:-300}
     ports:
       # Only this machine, so others reach the API through the frontend
       - "127.0.0.1:8000:8000"

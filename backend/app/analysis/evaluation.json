@@ -1,0 +1,155 @@
+{
+  "trained_on": 639966,
+  "questions": 12,
+  "largest_difference_from_app_model": 0.001,
+  "logistic_regression": {
+    "students": 5714,
+    "actual_share": 0.832,
+    "predicted_share": 0.832,
+    "auc": 0.695,
+    "brier": 0.13,
+    "accuracy": 0.834,
+    "precision": 0.835,
+    "recall": 0.997,
+    "confusion": {
+      "true_below": 4738,
+      "false_below": 934,
+      "missed_below": 16,
+      "true_above": 26
+    },
+    "school_error": 0.111,
+    "schools": 116,
+    "calibration": [
+      {
+        "predicted": 0.4,
+        "actual": 1.0,
+        "students": 1
+      },
+      {
+        "predicted": 0.462,
+        "actual": 0.362,
+        "students": 40
+      },
+      {
+        "predicted": 0.561,
+        "actual": 0.593,
+        "students": 158
+      },
+      {
+        "predicted": 0.66,
+        "actual": 0.671,
+        "students": 471
+      },
+      {
+        "predicted": 0.757,
+        "actual": 0.753,
+        "students": 1157
+      },
+      {
+        "predicted": 0.854,
+        "actual": 0.859,
+        "students": 2177
+      },
+      {
+        "predicted": 0.936,
+        "actual": 0.928,
+        "students": 1710
+      }
+    ],
+    "by_gender": {
+      "1": {
+        "students": 3114,
+        "actual_share": 0.849,
+        "predicted_share": 0.819,
+        "auc": 0.702,
+        "recall": 0.997,
+        "precision": 0.853
+      },
+      "2": {
+        "students": 2600,
+        "actual_share": 0.811,
+        "predicted_share": 0.848,
+        "auc": 0.705,
+        "recall": 0.997,
+        "precision": 0.814
+      }
+    }
+  },
+  "gradient_boosting": {
+    "students": 5714,
+    "actual_share": 0.832,
+    "predicted_share": 0.832,
+    "auc": 0.706,
+    "brier": 0.128,
+    "accuracy": 0.834,
+    "precision": 0.837,
+    "recall": 0.994,
+    "confusion": {
+      "true_below": 4724,
+      "false_below": 918,
+      "missed_below": 30,
+      "true_above": 42
+    },
+    "school_error": 0.109,
+    "schools": 116,
+    "calibration": [
+      {
+        "predicted": 0.366,
+        "actual": 0.375,
+        "students": 20
+      },
+      {
+        "predicted": 0.462,
+        "actual": 0.438,
+        "students": 52
+      },
+      {
+        "predicted": 0.558,
+        "actual": 0.62,
+        "students": 177
+      },
+      {
+        "predicted": 0.656,
+        "actual": 0.658,
+        "students": 460
+      },
+      {
+        "predicted": 0.758,
+        "actual": 0.76,
+        "students": 1073
+      },
+      {
+        "predicted": 0.855,
+        "actual": 0.853,
+        "students": 2061
+      },
+      {
+        "predicted": 0.934,
+        "actual": 0.928,
+        "students": 1871
+      }
+    ],
+    "by_gender": {
+      "1": {
+        "students": 3114,
+        "actual_share": 0.849,
+        "predicted_share": 0.818,
+        "auc": 0.713,
+        "recall": 0.992,
+        "precision": 0.855
+      },
+      "2": {
+        "students": 2600,
+        "actual_share": 0.811,
+        "predicted_share": 0.849,
+        "auc": 0.716,
+        "recall": 0.995,
+        "precision": 0.816
+      }
+    }
+  },
+  "always_kosovo_average": {
+    "brier": 0.14,
+    "school_error": 0.13
+  }
+}

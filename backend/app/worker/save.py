@@ -100,21 +100,25 @@ async def _save(db: AsyncSession, message: AnswerMessage) -> None:
         SubmissionAnswer(submission_id=message.submission_id, question_id=q, option_code=c)
         for q, c in message.answers.items()
     )
-    for question_id, code in message.answers.items():
-        await db.execute(
-            insert(CheckinTotal)
-            .values(
-                checkin_id=message.checkin_id,
-                question_id=question_id,
-                option_code=code,
-                source=message.source,
-                count=1,
-            )
-            .on_conflict_do_update(
-                index_elements=["checkin_id", "question_id", "option_code", "source"],
-                set_={"count": CheckinTotal.count + 1},
-            )
+    # One statement for all the answers: a round trip per question slowed the consumer down
+    totals = insert(CheckinTotal).values(
+        [
+            {
+                "checkin_id": message.checkin_id,
+                "question_id": question_id,
+                "option_code": code,
+                "source": message.source,
+                "count": 1,
+            }
+            for question_id, code in message.answers.items()
+        ]
+    )
+    await db.execute(
+        totals.on_conflict_do_update(
+            index_elements=["checkin_id", "question_id", "option_code", "source"],
+            set_={"count": CheckinTotal.count + 1},
         )
+    )
 
 
 async def _reject(db: AsyncSession, checkin: Checkin | None, message: AnswerMessage | None, reason: str) -> None:

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.limits import limit_help, limit_public
 from app.core import kafka
 from app.db import queue_state
 from app.db.session import get_db
@@ -34,7 +35,7 @@ from app.schemas.public import (
     SurveyQuestion,
 )
 
-router = APIRouter(prefix="/public", tags=["student"])
+router = APIRouter(prefix="/public", tags=["student"], dependencies=[Depends(limit_public)])
 
 BAD_LINK = "This link does not work. Ask your teacher for a new one."
 
@@ -157,7 +158,9 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
-@router.post("/survey/{token}/help", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/survey/{token}/help", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(limit_help)]
+)
 async def ask_for_help(token: str, body: HelpIn, db: AsyncSession = Depends(get_db)):
     """Linked to the class only, never to a submission, so it cannot reveal someone's answers."""
     checkin = await shown_checkin(db, token)

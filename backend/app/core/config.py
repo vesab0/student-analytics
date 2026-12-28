@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     login_max_attempts: int = 5
     login_window_seconds: int = 900
 
+    # Per client address. A whole class often shares the school's address, so these are generous
+    public_max_requests: int = 300
+    public_window_seconds: int = 60
+    help_max_requests: int = 40
+    help_window_seconds: int = 600
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

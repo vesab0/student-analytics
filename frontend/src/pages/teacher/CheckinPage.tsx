@@ -1,3 +1,4 @@
+import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteCheckin, getCheckin, isReplaying, listPlans, listQuestions, pauseConsumer, sendBad, setCheckinStatus, startReplay, stopReplay } from '../../api/checkins'
@@ -94,6 +95,11 @@ function Share({ token }: { token: string }) {
         <button onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy link'}</button>
         <a className="button" href={url} target="_blank" rel="noreferrer">Answer as a student</a>
       </div>
+      <details>
+        <summary>Show a QR code for phones</summary>
+        {/* Dark on white with a margin, so cameras can read it in dark mode too */}
+        <QRCodeSVG className="qr" value={url} size={240} marginSize={4} title="QR code of the student link" />
+      </details>
       <p className="muted small">Students don’t log in or give a name.</p>
     </Card>
   )
