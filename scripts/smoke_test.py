@@ -5,6 +5,8 @@ import time
 import uuid
 from urllib.request import Request, urlopen
 
+from accounts import create_teacher
+
 BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8080"
 
 
@@ -24,7 +26,7 @@ def main():
     assert call("/health")["status"] == "ok"
 
     email, password = f"smoke-{uuid.uuid4().hex}@example.com", secrets.token_urlsafe(16)
-    call("/auth/register", {"email": email, "password": password})
+    create_teacher(call, email, password)
     token = call("/auth/login", {"email": email, "password": password})["access_token"]
     room = call("/teacher/classes", {"name": "Smoke test", "size": 5}, token)
     questions = [q["id"] for q in call("/teacher/questions", token=token)][:10]

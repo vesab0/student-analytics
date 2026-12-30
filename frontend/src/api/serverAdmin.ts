@@ -1,4 +1,4 @@
-import { request } from './client'
+import { ApiError, request, tokenStore } from './client'
 import type { ImportRun, Question, User } from './types'
 
 export const listUsers = () => request<User[]>('/admin/users')
@@ -6,6 +6,9 @@ export const listUsers = () => request<User[]>('/admin/users')
 export async function updateUser(id: number, patch: Partial<Pick<User, 'role' | 'is_active'>>) {
   await request(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
 }
+
+export const inviteUser = (email: string, role: User['role']) =>
+  request<void>('/admin/invites', { method: 'POST', body: JSON.stringify({ email, role }) })
 
 interface ServerQuestion extends Omit<Question, 'code'> {
   id: number
@@ -28,7 +31,8 @@ interface ServerRun {
   id: number
   label: string
   is_test: boolean
-  status: string
+  status: ImportRun['status']
+  error: string | null
   started_at: string
   finished_at: string | null
   rows_read: number
@@ -44,9 +48,36 @@ export async function listImportRuns(): Promise<ImportRun[]> {
     id: run.id,
     label: run.status === 'done' ? run.label : `${run.label} (${run.status})`,
     is_test: run.is_test,
+    status: run.status,
+    error: run.error ?? undefined,
     stats: [['Students read', run.rows_read], ['Students saved', run.rows_saved], ['Students rejected', run.rows_rejected], ['Answers', run.answers_saved]],
     issues: run.issues.map((i) => ({ problem: i.problem, count: `${i.count.toLocaleString('en-GB')} ${i.unit}`, handling: i.handling })),
     rejected: run.rejected.map((r) => ({ row: r.row_number, reason: r.reason })),
     seconds: run.finished_at ? (Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000 : undefined,
   }))
+}
+
+export const startTestImport = () => request<void>('/admin/imports/test', { method: 'POST' })
+
+// XMLHttpRequest, because fetch cannot report how much has been uploaded.
+export function uploadImport(file: File, onProgress: (percent: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `/api/admin/imports?filename=${encodeURIComponent(file.name)}`)
+    xhr.setRequestHeader('Authorization', `Bearer ${tokenStore.get()}`)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((100 * e.loaded) / e.total))
+    xhr.onerror = () => reject(new Error('The upload was interrupted'))
+    xhr.onload = () => {
+      if (xhr.status === 202) return resolve()
+      let detail: unknown
+      try {
+        detail = JSON.parse(xhr.responseText).detail
+      } catch {
+        detail = undefined
+      }
+      reject(new ApiError(xhr.status, typeof detail === 'string' ? detail : `Upload failed (${xhr.status})`))
+    }
+    xhr.send(file)
+  })
 }

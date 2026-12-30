@@ -132,6 +132,10 @@ async def test_action_plans(client, teacher):
     assert r.status_code == 422
     r = await client.patch(f"/teacher/plans/{plan_id}", json={"status": "done"}, headers=teacher)
     assert r.json()["status"] == "done"
+    r = await client.put(f"/teacher/plans/{plan_id}/note", json={"note": " Went well "}, headers=teacher)
+    assert r.json()["note"] == "Went well"
+    r = await client.put(f"/teacher/plans/{plan_id}", json={"text": "Edited", "due_date": due}, headers=teacher)
+    assert r.json()["note"] == "Went well"
     assert len((await client.get(url, headers=teacher)).json()) == 1
     assert (await client.delete(f"/teacher/plans/{plan_id}", headers=teacher)).status_code == 204
 
@@ -146,5 +150,9 @@ async def test_help_requests(client, teacher):
     request_id = r.json()[0]["id"]
     r = await client.patch(f"/teacher/help/{request_id}", json={"status": "talked"}, headers=teacher)
     assert r.json()["status"] == "talked"
+    r = await client.put(f"/teacher/help/{request_id}/note", json={"note": "Met after class"}, headers=teacher)
+    assert r.json()["note"] == "Met after class"
+    r = await client.put(f"/teacher/help/{request_id}/note", json={"note": "x" * 2001}, headers=teacher)
+    assert r.status_code == 422
     assert (await client.delete(f"/teacher/help/{request_id}", headers=teacher)).status_code == 204
     assert (await client.delete(f"/teacher/classes/{room['id']}", headers=teacher)).status_code == 204

@@ -106,19 +106,34 @@ async def test_follow_up_counts_stay_hidden_until_five(client, teacher):  # noqa
     room = await make_class(client, teacher)
     checkin = await open_checkin(client, teacher, room["id"])
     url = f"/teacher/checkins/{checkin['id']}/follow-ups"
-    r = await client.post(url, json={"focus": "phones"}, headers=teacher)
+    r = await client.post(url, json={"focus": "phones", "ask": "Phones?"}, headers=teacher)
     assert r.status_code == 201, r.text
-    assert (await client.post(url, json={"focus": "phones"}, headers=teacher)).status_code == 409
+    assert (await client.post(url, json={"focus": "phones", "ask": "Again?"}, headers=teacher)).status_code == 409
     info = r.json()["follow_up"]
+    assert info["token"] == checkin["public_token"]
 
     for number in range(5):
         assert (await client.get(url, headers=teacher)).json()[0]["results"] is None
         sent = await client.post(
-            f"/public/follow-up/{info['token']}/answers", json={"id": str(uuid.uuid4()), "option": number // 4}
+            f"/public/follow-up/{info['token']}/answers",
+            json={"id": str(uuid.uuid4()), "answers": {str(info["id"]): f"Boring {number}"}},
         )
         assert sent.status_code == 204
     results = (await client.get(url, headers=teacher)).json()[0]["results"]
-    assert [r["count"] for r in results[:2]] == [4, 1]
+    assert sorted(results) == [f"Boring {n}" for n in range(5)]
+
+    edit = f"/teacher/follow-ups/{info['id']}"
+    changed = await client.put(edit, json={"ask": "Phones?", "suggestions": [" Boring ", "", "Boring"]}, headers=teacher)
+    assert changed.json()["follow_up"]["suggestions"] == ["Boring"]
+    assert (await client.put(edit, json={"ask": "Something new?"}, headers=teacher)).status_code == 409
+
+    own = await client.post(url, json={"ask": "What should we change?"}, headers=teacher)
+    assert own.status_code == 201 and own.json()["follow_up"]["focus"] is None
+    own_url = f"/teacher/follow-ups/{own.json()['follow_up']['id']}"
+    reworded = await client.put(own_url, json={"ask": "What would you change?"}, headers=teacher)
+    assert reworded.json()["follow_up"]["ask"] == "What would you change?"
+    assert (await client.put(own_url, json={"ask": "  "}, headers=teacher)).status_code == 422
+    assert (await client.delete(own_url, headers=teacher)).status_code == 204
 
     closed = await client.post(f"/teacher/follow-ups/{info['id']}/close", headers=teacher)
     assert closed.json()["follow_up"]["status"] == "closed"

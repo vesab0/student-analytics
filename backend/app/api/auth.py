@@ -1,5 +1,6 @@
 import time
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -9,19 +10,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, get_token_payload, require_role
 from app.core.config import settings
 from app.core.redis import get_redis
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, decode_invite_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.user import LoginRequest, Token, UserCreate, UserOut
+from app.schemas.user import InviteAccept, LoginRequest, Token, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-async def register(body: UserCreate, db: AsyncSession = Depends(get_db)):
-    user = User(email=body.email.lower(), hashed_password=hash_password(body.password), role="teacher")
+@router.post("/invite/accept", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+async def accept_invite(body: InviteAccept, db: AsyncSession = Depends(get_db)):
+    try:
+        email, role = decode_invite_token(body.token)
+    except jwt.PyJWTError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This invite link is invalid or has expired")
+    user = User(email=email, hashed_password=hash_password(body.password), role=role)
     db.add(user)
     try:
         await db.commit()

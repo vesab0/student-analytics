@@ -11,7 +11,7 @@ from app.models.question import option_fk
 class ImportRun(Base):
     __tablename__ = "import_runs"
     __table_args__ = (
-        CheckConstraint("status IN ('running','done','failed')", name="ck_import_runs_status"),
+        CheckConstraint("status IN ('queued','running','done','failed')", name="ck_import_runs_status"),
         CheckConstraint(
             "rows_read >= 0 AND rows_saved >= 0 AND rows_rejected >= 0 AND answers_saved >= 0",
             name="ck_import_runs_counts",
@@ -29,6 +29,8 @@ class ImportRun(Base):
     rows_rejected: Mapped[int] = mapped_column(default=0, server_default="0")
     answers_saved: Mapped[int] = mapped_column(default=0, server_default="0")
     issues: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
+    source: Mapped[str | None] = mapped_column(String(100))
+    error: Mapped[str | None] = mapped_column(String(500))
 
 
 class RejectedRow(Base):

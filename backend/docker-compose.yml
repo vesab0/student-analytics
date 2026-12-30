@@ -8,6 +8,16 @@ services:
       api:
         condition: service_healthy
 
+  tunnel:
+    image: ngrok/ngrok:latest
+    profiles: ["tunnel"]
+    command: http frontend:8080 --log stdout
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    restart: unless-stopped
+    depends_on:
+      - frontend
+
   api:
     build: .
     image: class-checkin-backend:local
@@ -27,6 +37,7 @@ services:
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
+      - uploads:/code/uploads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -64,6 +75,28 @@ services:
       - ./app:/code/app
       - ./pipeline:/code/pipeline
       - ./tests:/code/tests
+
+  importer:
+    build:
+      context: .
+      dockerfile: pipeline/Dockerfile
+    image: class-checkin-import:local
+    command: python -m pipeline.importer
+    init: true
+    env_file: .env
+    # Small enough to import the full file when Docker has under 4 GB of memory.
+    environment:
+      SPARK_DRIVER_MEMORY: 1g
+      SPARK_MASTER: local[2]
+    mem_limit: 4g
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./app:/code/app
+      - ./pipeline:/code/pipeline
+      - uploads:/code/uploads
 
   db:
     image: postgres:16
@@ -114,3 +147,4 @@ services:
 volumes:
   pgdata:
   kafkadata:
+  uploads:

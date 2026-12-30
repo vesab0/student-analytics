@@ -10,14 +10,14 @@ interface Db {
   rejected: Rejected[]
   plans: ActionPlan[]
   followUps: FollowUp[]
-  followUpAnswers: { id: string; followup_id: number; option: number; source: 'live' | 'sample' }[]
+  followUpAnswers: { id: string; followup_id: number; text: string; source: 'live' | 'sample' }[]
   help: HelpRequest[]
   questions: Record<string, { text?: string; active?: boolean }>
   consumerPaused: boolean
   nextId: number
 }
 
-const KEY = 'checkin-demo-v2'
+const KEY = 'checkin-demo-v4'
 const ME = 'checkin-demo-user'
 const VIEWING = 'checkin-demo-viewing'
 
@@ -58,10 +58,10 @@ function seed(): Db {
     submissions: madeUpAnswers(earlier, 26),
     queue: [],
     rejected: [],
-    plans: [{ id: 20, checkin_id: 10, question: 'ST062Q02TA', text: 'Talk with the class about why lessons get skipped, then agree on one rule together.', goal: 28, due_date: daysFromNow(-30), status: 'done' }],
+    plans: [{ id: 20, checkin_id: 10, question: 'ST062Q02TA', text: 'Talk with the class about why lessons get skipped, then agree on one rule together.', goal: 28, due_date: daysFromNow(-30), status: 'done', note: '' }],
     followUps: [],
     followUpAnswers: [],
-    help: [{ id: 30, class_id: 1, name: 'Dren (made up)', topic: 'Studying or catching up', message: 'I missed two weeks and I don’t understand the new maths topic.', date: daysFromNow(-58), status: 'talked' }],
+    help: [{ id: 30, class_id: 1, name: 'Dren (made up)', topic: 'Studying or catching up', message: 'I missed two weeks and I don’t understand the new maths topic.', date: daysFromNow(-58), status: 'talked', note: '' }],
     questions: {},
     consumerPaused: false,
     nextId: 100,

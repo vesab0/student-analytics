@@ -24,7 +24,6 @@ from app.models import (
 )
 from app.schemas.answers import AnswerMessage
 from app.schemas.public import (
-    FOCUS,
     FollowUpAnswerIn,
     FollowUpOut,
     HelpIn,
@@ -161,40 +160,42 @@ async def ask_for_help(token: str, body: HelpIn, db: AsyncSession = Depends(get_
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-async def get_follow_up(db: AsyncSession, token: str, lock: bool = False) -> FollowUp:
-    query = select(FollowUp).where(FollowUp.public_token == token)
+async def follow_ups_of(db: AsyncSession, checkin_id: int, lock: bool = False) -> dict[int, FollowUp]:
+    query = select(FollowUp).where(FollowUp.checkin_id == checkin_id).order_by(FollowUp.id)
     if lock:
         query = query.with_for_update()
-    found = await db.scalar(query)
-    if found is None:
-        raise bad_link()
-    return found
+    return {f.id: f for f in await db.scalars(query)}
 
 
 @router.get("/follow-up/{token}", response_model=FollowUpOut)
 async def show_follow_up(token: str, db: AsyncSession = Depends(get_db)):
-    found = await get_follow_up(db, token)
-    return FollowUpOut(open=found.status == "open", **FOCUS[found.focus])
+    checkin = await shown_checkin(db, token)
+    asked = await follow_ups_of(db, checkin.id)
+    questions = [{"id": f.id, "ask": f.ask, "suggestions": f.suggestions} for f in asked.values() if f.status == "open"]
+    return FollowUpOut(open=bool(questions), questions=questions)
 
 
 @router.post("/follow-up/{token}/answers", status_code=status.HTTP_204_NO_CONTENT)
 async def answer_follow_up(token: str, body: FollowUpAnswerIn, db: AsyncSession = Depends(get_db)):
-    found = await get_follow_up(db, token, lock=True)
-    if found.status == "closed":
-        raise HTTPException(status.HTTP_409_CONFLICT, "This question is closed")
-    if body.option >= len(FOCUS[found.focus]["options"]):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose one of the answers")
-    if await db.get(FollowUpAnswer, body.id) is not None:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    checkin = await shown_checkin(db, token)
+    asked = await follow_ups_of(db, checkin.id, lock=True)
+    size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
 
-    size = await db.scalar(
-        select(Classroom.size).join(Checkin, Checkin.class_id == Classroom.id).where(Checkin.id == found.checkin_id)
-    )
-    given = await db.scalar(
-        select(func.count()).select_from(FollowUpAnswer).where(FollowUpAnswer.follow_up_id == found.id)
-    )
-    if given >= size:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Everyone in this class has already answered")
-    db.add(FollowUpAnswer(id=body.id, follow_up_id=found.id, option=body.option, source="live"))
+    for follow_up_id, text in body.answers.items():
+        found = asked.get(follow_up_id)
+        if found is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That question was not asked")
+        if found.status == "closed":
+            raise HTTPException(status.HTTP_409_CONFLICT, "This question is closed")
+        # A separate ID per question, so one student's answers cannot be linked to each other.
+        answer_id = uuid.uuid5(body.id, str(follow_up_id))
+        if await db.get(FollowUpAnswer, answer_id) is not None:
+            continue
+        given = await db.scalar(
+            select(func.count()).select_from(FollowUpAnswer).where(FollowUpAnswer.follow_up_id == follow_up_id)
+        )
+        if given >= size:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Everyone in this class has already answered")
+        db.add(FollowUpAnswer(id=answer_id, follow_up_id=follow_up_id, text=text, source="live"))
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

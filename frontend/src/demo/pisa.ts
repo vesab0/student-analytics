@@ -72,21 +72,21 @@ export const PROFILES = [
   ['Often absent', 'Skips classes or whole days much more often than others'],
 ] as const
 
-export const FOCUS: Record<FocusKey, { title: string; main: string; questions: string[]; ask: string; options: string[] }> = {
+export const FOCUS: Record<FocusKey, { title: string; main: string; questions: string[]; ask: string; suggestions: string[] }> = {
   skipping: {
     title: 'Skipping', main: 'ST062Q02TA', questions: ['ST062Q01TA', 'ST062Q02TA'],
     ask: 'Many of us skipped classes lately. What would help you most to come to every class?',
-    options: ['Help to catch up, because I’m behind', 'Lessons that feel more useful or interesting', 'An easier way to get to school', 'Fewer problems with other students', 'Support with something at home', 'Something else', 'I don’t skip classes'],
+    suggestions: ['The lessons are boring', 'I’m behind and need help to catch up', 'Getting to school is hard', 'Problems with other students', 'Something at home', 'I don’t skip classes'],
   },
   lateness: {
     title: 'Arriving late', main: 'ST062Q03TA', questions: ['ST062Q03TA'],
     ask: 'Many of us arrived late recently. What would help you most to be on time?',
-    options: ['Better transport to school', 'More time between lessons', 'Help with my sleep or morning routine', 'Support with something at home', 'Something else', 'I’m not late'],
+    suggestions: ['Transport is bad', 'I don’t sleep enough', 'Not enough time between lessons', 'Something at home', 'I don’t feel like coming', 'I’m not late'],
   },
   phones: {
     title: 'Phones in class', main: 'ST322Q01JA', questions: ['ST322Q01JA'],
     ask: 'Phones interrupt many of our lessons. What would help you most to leave yours alone in class?',
-    options: ['One clear rule that everyone follows', 'A place to put phones during lessons', 'Lessons with more for us to do', 'A way for my family to reach me if needed', 'Something else', 'My phone doesn’t distract me'],
+    suggestions: ['The lesson is boring', 'We need one clear rule for everyone', 'A place to put phones during lessons', 'Give us more to do', 'My family needs to reach me', 'My phone doesn’t distract me'],
   },
 }
 

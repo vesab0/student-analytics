@@ -10,6 +10,7 @@ if not (shutil.which("java") or os.environ.get("JAVA_HOME")) or "POSTGRES_JDBC_J
 import psycopg
 
 from app.scripts import seed_questions
+from pipeline import importer
 from pipeline.extract import extract
 from pipeline.import_pisa import check_published, database, run_import, start_spark
 from pipeline.make_test_file import EXPECTED, make_test_file
@@ -81,3 +82,22 @@ def test_published_numbers_accept_rounding():
     check_published({"world": (429.1, 50.3), "kosovo": (350.4, 85.0)})
     with pytest.raises(RuntimeError, match="kosovo"):
         check_published({"world": (429.1, 50.3), "kosovo": (390.0, 70.0)})
+
+
+async def test_importer_runs_queued_imports_and_records_why_one_failed(conn, tmp_path, monkeypatch):
+    await seed_questions.main()
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(importer, "UPLOADS", tmp_path)
+    (tmp_path / "bad.sav").write_bytes(b"not an SPSS file")
+    queue = "INSERT INTO import_runs (label, is_test, source, status) VALUES (%s, %s, %s, 'queued') RETURNING id"
+    good = conn.execute(queue, ["pytest queued test", True, "test"]).fetchone()[0]
+    bad = conn.execute(queue, ["pytest queued bad", False, "bad.sav"]).fetchone()[0]
+
+    while importer.run_next(conn):
+        pass
+
+    result = "SELECT status, rows_rejected, error FROM import_runs WHERE id = %s"
+    assert conn.execute(result, [good]).fetchone() == ("done", len(EXPECTED), None)
+    status, _, error = conn.execute(result, [bad]).fetchone()
+    assert status == "failed" and error
+    assert not list(tmp_path.iterdir())

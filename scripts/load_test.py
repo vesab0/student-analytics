@@ -7,6 +7,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 
+from accounts import create_teacher
+
 args = argparse.ArgumentParser(description='Many students send at the same moment: python3 scripts/load_test.py http://localhost:8080')
 args.add_argument("url", nargs="?", default="http://localhost:8080")
 args.add_argument("--checkins", type=int, default=6, help="classes; each check-in goes to one Kafka partition")
@@ -29,7 +31,7 @@ def call(path, body=None, token=None, method=None):
 
 def setup():
     email, password = f"load-{uuid.uuid4().hex}@example.com", secrets.token_urlsafe(16)
-    call("/auth/register", {"email": email, "password": password})
+    create_teacher(call, email, password)
     token = call("/auth/login", {"email": email, "password": password})["access_token"]
     questions = [q["id"] for q in call("/teacher/questions", token=token)][:12]
     checkins = []

@@ -1,18 +1,30 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import asyncio
+import logging
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
+from app.core.config import settings
+from app.core.email import EmailError, send_email
+from app.core.invite_email import invite_email
+from app.core.security import create_invite_token
 from app.db.session import get_db
 from app.models import ImportRun, Question, RejectedRow, User
-from app.schemas.admin import AdminQuestionOut, ImportRunOut, QuestionPatch, UserPatch
+from app.schemas.admin import AdminQuestionOut, ImportRunOut, InviteCreate, QuestionPatch, UserPatch
 from app.schemas.user import UserOut
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+logger = logging.getLogger(__name__)
 
 Admin = Depends(require_role("admin"))
 
 REJECTED_SHOWN = 100
+TEST_SOURCE = "test"
+TEST_LABEL = "Test file with deliberate errors"
 
 
 @router.get("/users", response_model=list[UserOut])
@@ -31,6 +43,24 @@ async def update_user(user_id: int, body: UserPatch, db: AsyncSession = Depends(
         setattr(user, key, value)
     await db.commit()
     return user
+
+
+@router.post("/invites", status_code=status.HTTP_204_NO_CONTENT)
+async def invite_user(body: InviteCreate, db: AsyncSession = Depends(get_db), _: User = Admin):
+    email = body.email.lower()
+    if await db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    if not (settings.brevo_smtp_login and settings.brevo_api_key and settings.email_from):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Email is not set up on the server")
+    await db.commit()  # do not hold a transaction open while the email is sent
+    # The token is after "#", so it is never sent to a web server and stays out of access logs.
+    link = f"{settings.app_url.rstrip('/')}/signup#{create_invite_token(email, body.role)}"
+    text, html = invite_email(body.role, link, settings.invite_expire_days)
+    try:
+        await send_email(email, "You're invited to Class Check-in", text, html)
+    except EmailError as error:
+        logger.error("Invite email was not sent: %s", error)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The email could not be sent")
 
 
 @router.get("/questions", response_model=list[AdminQuestionOut])
@@ -78,7 +108,57 @@ async def list_imports(db: AsyncSession = Depends(get_db), _: User = Admin):
                 rows_rejected=run.rows_rejected,
                 answers_saved=run.answers_saved,
                 issues=run.issues,
+                error=run.error,
                 rejected=rows,
             )
         )
     return out
+
+
+async def refuse_if_importing(db: AsyncSession) -> None:
+    waiting = select(ImportRun.id).where(ImportRun.source.is_not(None), ImportRun.status.in_(["queued", "running"]))
+    if await db.scalar(waiting.limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Another import is still running")
+
+
+async def save_upload(request: Request, target: Path) -> None:
+    size = 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open("wb") as file:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > settings.max_upload_bytes:
+                    raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is too large")
+                await asyncio.to_thread(file.write, chunk)
+        if size == 0:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The file is empty")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+@router.post("/imports", status_code=status.HTTP_202_ACCEPTED)
+async def upload_import(
+    request: Request,
+    filename: str = Query(max_length=200),
+    db: AsyncSession = Depends(get_db),
+    _: User = Admin,
+):
+    if not filename.lower().endswith(".sav"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose an SPSS .sav file")
+    await refuse_if_importing(db)
+    await db.commit()  # do not hold a transaction open during a long upload
+    source = f"{uuid4().hex}.sav"
+    await save_upload(request, Path(settings.upload_dir) / source)
+    db.add(ImportRun(label=filename, source=source, status="queued"))
+    await db.commit()
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/imports/test", status_code=status.HTTP_202_ACCEPTED)
+async def test_import(db: AsyncSession = Depends(get_db), _: User = Admin):
+    await refuse_if_importing(db)
+    db.add(ImportRun(label=TEST_LABEL, is_test=True, source=TEST_SOURCE, status="queued"))
+    await db.commit()
+    return Response(status_code=status.HTTP_202_ACCEPTED)

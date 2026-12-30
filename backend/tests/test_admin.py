@@ -2,13 +2,14 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import delete
 
+from app.core.config import settings
 from app.db.session import SessionLocal
 from app.main import app
-from app.models import ImportRun, RejectedRow, User
+from app.models import ImportRun, RejectedRow
 from app.scripts import seed_questions
-from tests.test_auth import PASSWORD, new_email
+from tests.test_auth import PASSWORD, create_account, new_email
 
 
 @pytest.fixture
@@ -25,12 +26,8 @@ async def login(client, email):
 
 async def make_user(client, role="teacher"):
     email = new_email()
-    r = await client.post("/auth/register", json={"email": email, "password": PASSWORD})
+    r = await create_account(client, email, role)
     assert r.status_code == 201
-    if role != "teacher":
-        async with SessionLocal() as db:
-            await db.execute(update(User).where(User.email == email).values(role=role))
-            await db.commit()
     return r.json()["id"], await login(client, email)
 
 
@@ -42,6 +39,9 @@ async def admin(client):
 
 async def test_teacher_is_refused_everywhere(client):
     _, h = await make_user(client)
+    for path in ("/admin/imports", "/admin/imports/test"):
+        assert (await client.post(path, headers=h)).status_code == 403
+        assert (await client.post(path)).status_code == 401
     for path in ("/admin/users", "/admin/questions", "/admin/imports"):
         assert (await client.get(path, headers=h)).status_code == 403
         assert (await client.get(path)).status_code == 401
@@ -95,3 +95,28 @@ async def test_import_reports(client, admin):
     mine = next(r for r in runs if r["label"] == label)
     assert mine["rows_rejected"] == 3 and mine["issues"] == []
     assert [x["row_number"] for x in mine["rejected"]] == [3, 6]
+
+
+async def test_upload_and_test_import_are_queued_one_at_a_time(client, admin, tmp_path, monkeypatch):
+    _, ah = admin
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    upload = lambda name, body: client.post("/admin/imports", params={"filename": name}, content=body, headers=ah)
+    try:
+        assert (await upload("notes.txt", b"x")).status_code == 422
+        assert (await upload("empty.sav", b"")).status_code == 422
+        monkeypatch.setattr(settings, "max_upload_bytes", 3)
+        assert (await upload("big.sav", b"1234")).status_code == 413
+        assert not list(tmp_path.iterdir())
+
+        monkeypatch.setattr(settings, "max_upload_bytes", 100)
+        assert (await upload("pytest upload.sav", b"data")).status_code == 202
+        [saved] = tmp_path.iterdir()
+        assert saved.read_bytes() == b"data"
+        assert (await upload("second.sav", b"data")).status_code == 409
+        assert (await client.post("/admin/imports/test", headers=ah)).status_code == 409
+        newest = (await client.get("/admin/imports", headers=ah)).json()[0]
+        assert (newest["label"], newest["status"], newest["error"]) == ("pytest upload.sav", "queued", None)
+    finally:
+        async with SessionLocal() as db:
+            await db.execute(delete(ImportRun).where(ImportRun.source.is_not(None)))
+            await db.commit()

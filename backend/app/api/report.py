@@ -21,11 +21,11 @@ from app.models import (
     RejectedSubmission,
     User,
 )
-from app.schemas.public import FOCUS
-from app.schemas.report import FollowUpIn, FollowUpResult, ReportOut, WhatIfIn, WhatIfOut
+from app.schemas.report import FollowUpIn, FollowUpWording, FollowUpResult, ReportOut, WhatIfIn, WhatIfOut
 
 router = APIRouter(prefix="/teacher", tags=["report"])
 
+MAX_FOLLOW_UPS = 10
 NO_BENCHMARKS = "There is nothing to compare with yet. An admin needs to run the PISA import first."
 
 
@@ -132,28 +132,21 @@ async def what_if(checkin_id: int, body: WhatIfIn, db: AsyncSession = Depends(ge
 
 
 async def follow_up_out(db: AsyncSession, found: FollowUp) -> FollowUpResult:
-    counts = dict(
-        (
-            await db.execute(
-                select(FollowUpAnswer.option, func.count())
-                .where(FollowUpAnswer.follow_up_id == found.id)
-                .group_by(FollowUpAnswer.option)
-            )
-        ).tuples().all()
-    )
-    answered = sum(counts.values())
-    results = None
-    if answered >= calc.MIN_ANSWERS:
-        labels = FOCUS[found.focus]["options"]
-        results = sorted(
-            ({"label": label, "count": counts.get(i, 0)} for i, label in enumerate(labels)),
-            key=lambda r: -r["count"],
+    # Ordered by the random ID, so the order does not show who answered when.
+    texts = (
+        await db.scalars(
+            select(FollowUpAnswer.text).where(FollowUpAnswer.follow_up_id == found.id).order_by(FollowUpAnswer.id)
         )
+    ).all()
+    answered = len(texts)
+    results = list(texts) if answered >= calc.MIN_ANSWERS else None
     info = {
         "id": found.id,
         "checkin_id": found.checkin_id,
         "focus": found.focus,
-        "token": found.public_token,
+        "ask": found.ask,
+        "suggestions": found.suggestions,
+        "token": await db.scalar(select(Checkin.public_token).where(Checkin.id == found.checkin_id)),
         "status": found.status,
     }
     return FollowUpResult(follow_up=info, answered=answered, results=results)
@@ -183,13 +176,33 @@ async def ask_follow_up(
     checkin, _ = await own_checkin(db, teacher, checkin_id)
     if checkin.status == "draft":
         raise HTTPException(status.HTTP_409_CONFLICT, "Open the check-in first")
-    found = FollowUp(checkin_id=checkin.id, focus=body.focus, public_token=secrets.token_urlsafe(24))
+    asked = await db.scalar(select(func.count()).select_from(FollowUp).where(FollowUp.checkin_id == checkin.id))
+    if asked >= MAX_FOLLOW_UPS:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You can ask at most {MAX_FOLLOW_UPS} questions")
+    found = FollowUp(checkin_id=checkin.id, public_token=secrets.token_urlsafe(24), **body.model_dump())
     db.add(found)
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "You already asked about this")
+    return await follow_up_out(db, found)
+
+
+@router.put("/follow-ups/{follow_up_id}", response_model=FollowUpResult)
+async def edit_follow_up(
+    follow_up_id: int, body: FollowUpWording, db: AsyncSession = Depends(get_db), teacher: User = Teacher
+):
+    found = await own_follow_up(db, teacher, follow_up_id)
+    answered = await db.scalar(
+        select(func.count()).select_from(FollowUpAnswer).where(FollowUpAnswer.follow_up_id == found.id)
+    )
+    if answered and body.ask != found.ask:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Students have already answered this wording. Delete it and ask a new question."
+        )
+    found.ask, found.suggestions = body.ask, body.suggestions
+    await db.commit()
     return await follow_up_out(db, found)
 
 

@@ -12,44 +12,6 @@ HELP_TOPICS = (
     "Something else",
 )
 
-FOCUS = {
-    "skipping": {
-        "ask": "Many of us skipped classes lately. What would help you most to come to every class?",
-        "options": [
-            "Help to catch up, because I’m behind",
-            "Lessons that feel more useful or interesting",
-            "An easier way to get to school",
-            "Fewer problems with other students",
-            "Support with something at home",
-            "Something else",
-            "I don’t skip classes",
-        ],
-    },
-    "lateness": {
-        "ask": "Many of us arrived late recently. What would help you most to be on time?",
-        "options": [
-            "Better transport to school",
-            "More time between lessons",
-            "Help with my sleep or morning routine",
-            "Support with something at home",
-            "Something else",
-            "I’m not late",
-        ],
-    },
-    "phones": {
-        "ask": "Phones interrupt many of our lessons. What would help you most to leave yours alone in class?",
-        "options": [
-            "One clear rule that everyone follows",
-            "A place to put phones during lessons",
-            "Lessons with more for us to do",
-            "A way for my family to reach me if needed",
-            "Something else",
-            "My phone doesn’t distract me",
-        ],
-    },
-}
-
-
 class SurveyQuestion(BaseModel):
     id: int
     topic: str
@@ -95,12 +57,27 @@ class HelpIn(BaseModel):
         return (value or "").strip() or None
 
 
+class FollowUpQuestion(BaseModel):
+    id: int
+    ask: str
+    suggestions: list[str]
+
+
 class FollowUpOut(BaseModel):
     open: bool
-    ask: str
-    options: list[str]
+    questions: list[FollowUpQuestion]
 
 
 class FollowUpAnswerIn(BaseModel):
     id: uuid.UUID
-    option: int = Field(ge=0)
+    answers: dict[int, str] = Field(max_length=10)
+
+    @field_validator("answers")
+    @classmethod
+    def _answers(cls, value: dict[int, str]) -> dict[int, str]:
+        written = {key: text.strip() for key, text in value.items() if text.strip()}
+        if not written:
+            raise ValueError("Write an answer first")
+        if any(len(text) > 500 for text in written.values()):
+            raise ValueError("Keep each answer under 500 characters")
+        return written

@@ -4,8 +4,8 @@ import { useView } from '../auth/ViewContext'
 import { useAuth } from '../auth/AuthContext'
 
 const NAV: Record<string, [string, string][]> = {
-  teacher: [['/', 'Check-ins'], ['/classes', 'Classes'], ['/plans', 'Action plans'], ['/help', 'Help requests']],
-  admin: [['/', 'Users'], ['/questions', 'Question bank'], ['/imports', 'PISA import']],
+  teacher: [['/', 'Check-ins'], ['/classes', 'Classes'], ['/plans', 'Action plans'], ['/help', 'Help requests'], ['/guide', 'Guide']],
+  admin: [['/', 'Users'], ['/questions', 'Question bank'], ['/imports', 'PISA import'], ['/guide', 'Guide']],
 }
 
 export default function AppLayout() {
@@ -31,9 +31,7 @@ export default function AppLayout() {
           </div>
         )}
         <Outlet />
-        <footer className="demo-note">
-          {DEMO && 'Demo without a backend: everything is saved in this browser only. '}Comparison data: OECD (2026), PISA 2025 Database.
-        </footer>
+        {DEMO && <footer className="demo-note">Demo without a backend: everything is saved in this browser only.</footer>}
       </main>
     </div>
   )

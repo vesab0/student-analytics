@@ -218,15 +218,18 @@ def publish(conn: psycopg.Connection, run_id: int, q: dict[str, int], found: lis
         conn.execute("DROP SCHEMA staging CASCADE")
 
 
-def run_import(spark: SparkSession, source: Path, label: str, is_test: bool = False) -> int:
+def run_import(
+    spark: SparkSession, source: Path, label: str, is_test: bool = False, run_id: int | None = None
+) -> int:
     started = time.perf_counter()
     with psycopg.connect(**database(), autocommit=True) as conn:
         if not conn.execute("SELECT pg_try_advisory_lock(%s)", [IMPORT_LOCK]).fetchone()[0]:
             raise SystemExit("Another import is running")
         bank = load_bank(conn)
-        run_id = conn.execute(
-            "INSERT INTO import_runs (label, is_test) VALUES (%s, %s) RETURNING id", [label, is_test]
-        ).fetchone()[0]
+        if run_id is None:
+            run_id = conn.execute(
+                "INSERT INTO import_runs (label, is_test) VALUES (%s, %s) RETURNING id", [label, is_test]
+            ).fetchone()[0]
         checked = validate(spark.read.parquet(str(source)), bank).persist()
         try:
             conn.execute("DROP SCHEMA IF EXISTS staging CASCADE")
@@ -254,12 +257,12 @@ def run_import(spark: SparkSession, source: Path, label: str, is_test: bool = Fa
                     "overwrite",
                 )
                 print(f"Storing the rows of {counts['stored']:,} students from {len(STORED_COUNTRIES)} countries")
+            # Before publishing: Spark is not needed for that, and must not be able to fail a finished import.
+            checked.unpersist()
             publish(conn, run_id, counts, issues(counts, len(bank)), is_test)
         except BaseException:
             conn.execute("UPDATE import_runs SET status = 'failed', finished_at = now() WHERE id = %s", [run_id])
             raise
-        finally:
-            checked.unpersist()
     print(f"Import run {run_id} done in {time.perf_counter() - started:.0f} s")
     return run_id
 

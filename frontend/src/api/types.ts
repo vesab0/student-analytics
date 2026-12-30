@@ -62,14 +62,22 @@ export interface ActionPlan {
   goal: number | null
   due_date: string
   status: 'open' | 'done'
+  note: string
 }
 
 export type FocusKey = 'skipping' | 'lateness' | 'phones'
 
+export interface Wording {
+  ask: string
+  suggestions: string[]
+}
+
 export interface FollowUp {
   id: number
   checkin_id: number
-  focus: FocusKey
+  focus: FocusKey | null
+  ask: string
+  suggestions: string[]
   token: string
   status: 'open' | 'closed'
 }
@@ -82,6 +90,7 @@ export interface HelpRequest {
   message: string
   date: string
   status: 'new' | 'talked' | 'done'
+  note: string
 }
 
 export interface Question {
@@ -133,6 +142,8 @@ export interface ImportRun {
   id: number
   label: string
   is_test: boolean
+  status: 'queued' | 'running' | 'done' | 'failed'
+  error?: string
   stats: [label: string, value: number][]
   issues: { problem: string; count: string; handling: string }[]
   rejected: { row: number; reason: string }[]

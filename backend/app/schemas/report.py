@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Focus = Literal["skipping", "lateness", "phones"]
 
@@ -63,24 +63,42 @@ class WhatIfOut(BaseModel):
     then: float
 
 
-class FollowUpIn(BaseModel):
-    focus: Focus
+class FollowUpWording(BaseModel):
+    ask: str = Field(max_length=300)
+    suggestions: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("ask")
+    @classmethod
+    def _ask(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Write the question first")
+        return value
+
+    @field_validator("suggestions")
+    @classmethod
+    def _suggestions(cls, value: list[str]) -> list[str]:
+        kept = list(dict.fromkeys(s.strip() for s in value if s.strip()))
+        if any(len(s) > 100 for s in kept):
+            raise ValueError("Keep each suggestion under 100 characters")
+        return kept
+
+
+class FollowUpIn(FollowUpWording):
+    focus: Focus | None = None
 
 
 class FollowUpInfo(BaseModel):
     id: int
     checkin_id: int
-    focus: Focus
+    focus: Focus | None
+    ask: str
+    suggestions: list[str]
     token: str
     status: Literal["open", "closed"]
-
-
-class FollowUpCount(BaseModel):
-    label: str
-    count: int
 
 
 class FollowUpResult(BaseModel):
     follow_up: FollowUpInfo
     answered: int
-    results: list[FollowUpCount] | None
+    results: list[str] | None

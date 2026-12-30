@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -125,6 +126,7 @@ class ActionPlan(Base):
     goal: Mapped[int | None] = mapped_column(SmallInteger)
     due_date: Mapped[date]
     status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
+    note: Mapped[str] = mapped_column(String(2000), default="", server_default="")
 
 
 class FollowUp(Base):
@@ -137,7 +139,9 @@ class FollowUp(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     checkin_id: Mapped[int] = mapped_column(ForeignKey("checkins.id", ondelete="CASCADE"))
-    focus: Mapped[str] = mapped_column(String(10))
+    focus: Mapped[str | None] = mapped_column(String(10))
+    ask: Mapped[str] = mapped_column(String(300))
+    suggestions: Mapped[list[str]] = mapped_column(JSON)
     public_token: Mapped[str] = mapped_column(String(64), unique=True)
     status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
 
@@ -145,13 +149,13 @@ class FollowUp(Base):
 class FollowUpAnswer(Base):
     __tablename__ = "follow_up_answers"
     __table_args__ = (
-        CheckConstraint("option >= 0", name="ck_follow_up_answers_option"),
+        CheckConstraint("text <> ''", name="ck_follow_up_answers_text"),
         CheckConstraint("source IN ('live','sample')", name="ck_follow_up_answers_source"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     follow_up_id: Mapped[int] = mapped_column(ForeignKey("follow_ups.id", ondelete="CASCADE"), index=True)
-    option: Mapped[int] = mapped_column(SmallInteger)
+    text: Mapped[str] = mapped_column(String(500))
     source: Mapped[str] = mapped_column(String(10))
 
 
@@ -167,3 +171,4 @@ class HelpRequest(Base):
     message: Mapped[str | None] = mapped_column(String(500))
     requested_on: Mapped[date] = mapped_column(server_default=func.current_date())
     status: Mapped[str] = mapped_column(String(10), default="new", server_default="new")
+    note: Mapped[str] = mapped_column(String(2000), default="", server_default="")

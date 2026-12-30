@@ -37,6 +37,7 @@ const fullRun: ImportRun = {
   id: 1,
   label: 'PISA 2025 student file',
   is_test: false,
+  status: 'done',
   stats: [['Students read', pisa.students], ['Students rejected', 0], ['Countries and economies', pisa.countries], ['Answers', q.answers]],
   issues: [
     { problem: 'Question left blank', count: `${n(q.blank)} answers`, handling: 'Left out of that question’s share' },
@@ -52,6 +53,7 @@ const testRun: ImportRun = {
   id: 2,
   label: 'Test file with deliberate errors',
   is_test: true,
+  status: 'done',
   stats: [['Students read', 10], ['Students rejected', 3]],
   issues: [],
   rejected: [

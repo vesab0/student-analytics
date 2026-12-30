@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import AuthForm from './AuthForm'
 
@@ -15,9 +15,7 @@ export default function Login() {
           navigate('/')
         }}
       />
-      <p style={{ textAlign: 'center' }}>
-        No account? <Link to="/register">Register</Link>
-      </p>
+      <p style={{ textAlign: 'center' }}>No account? Ask an admin to invite you.</p>
     </>
   )
 }

@@ -16,6 +16,6 @@ COPY pipeline/requirements.txt pipeline/requirements.txt
 RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements.txt -r pipeline/requirements.txt
 
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && install -d -o appuser -g appuser /code/uploads
 COPY --chown=appuser:appuser . .
 USER appuser

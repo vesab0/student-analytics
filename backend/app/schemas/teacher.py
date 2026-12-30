@@ -108,11 +108,16 @@ class PlanOut(BaseModel):
     goal: int | None
     due_date: date
     status: Literal["open", "done"]
+    note: str
     progress: Progress | None = None
 
 
 class PlanStatus(BaseModel):
     status: Literal["open", "done"]
+
+
+class NoteIn(BaseModel):
+    note: str = Field(max_length=2000)
 
 
 class HelpOut(BaseModel):
@@ -126,6 +131,7 @@ class HelpOut(BaseModel):
     message: str | None
     requested_on: date
     status: Literal["new", "talked", "done"]
+    note: str
 
 
 class HelpStatus(BaseModel):

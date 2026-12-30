@@ -2,7 +2,8 @@
 
 ### Working in the real app
 
-- **Accounts:** register, log in, log out, hashed passwords and a limit on failed logins
+- **Accounts:** created only from an invite, log in, log out, hashed passwords and a limit on failed logins
+- **Invites:** an admin picks a role and enters an email, and that person gets a link (Brevo) to set a password
 - **Roles:** teacher and admin, each with their own pages
 - **Admin setup:** the admin account is created at startup, with no default password
 - **Database:** all the planned tables exist, with rules that reject invalid data
@@ -38,6 +39,23 @@ Everything in Docker, then open <http://localhost:8080> (needs `backend/.env`, s
 
 ```bash
 cd backend && docker compose up --build
+```
+
+Invites need `BREVO_SMTP_LOGIN`, `BREVO_API_KEY` (the Brevo SMTP key), `EMAIL_FROM` (a sender verified in Brevo) and `APP_URL` (the address in the emailed link) in `backend/.env`.
+
+To open it from a phone, sign up at [ngrok.com](https://ngrok.com) and add these to `backend/.env`:
+
+```bash
+COMPOSE_PROFILES=tunnel
+NGROK_AUTHTOKEN=your-token
+```
+
+`docker compose up` then starts an ngrok tunnel too, and the QR codes use its address (reload the page if it was already open). Anyone with the address can reach the app while it runs. Leave both lines out on a server.
+
+To see code changes live at the same address while developing:
+
+```bash
+cd backend && docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
 On Kubernetes (needs Docker, `kind` and `kubectl`):

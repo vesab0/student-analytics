@@ -21,6 +21,7 @@ from app.schemas.teacher import (
     HelpStatus,
     PlanIn,
     PlanOut,
+    NoteIn,
     PlanStatus,
     QuestionOut,
 )
@@ -326,6 +327,14 @@ async def set_plan_status(plan_id: int, body: PlanStatus, db: AsyncSession = Dep
     return plan
 
 
+@router.put("/plans/{plan_id}/note", response_model=PlanOut)
+async def set_plan_note(plan_id: int, body: NoteIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
+    plan = await own_plan(db, teacher, plan_id)
+    plan.note = body.note.strip()
+    await db.commit()
+    return plan
+
+
 @router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_plan(plan_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
     await db.delete(await own_plan(db, teacher, plan_id))
@@ -356,6 +365,7 @@ def help_out(request: HelpRequest, room: Classroom) -> HelpOut:
         message=request.message,
         requested_on=request.requested_on,
         status=request.status,
+        note=request.note,
     )
 
 
@@ -378,6 +388,16 @@ async def set_help_status(
 ):
     request, room = await own_help(db, teacher, request_id)
     request.status = body.status
+    await db.commit()
+    return help_out(request, room)
+
+
+@router.put("/help/{request_id}/note", response_model=HelpOut)
+async def set_help_note(
+    request_id: uuid.UUID, body: NoteIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher
+):
+    request, room = await own_help(db, teacher, request_id)
+    request.note = body.note.strip()
     await db.commit()
     return help_out(request, room)
 

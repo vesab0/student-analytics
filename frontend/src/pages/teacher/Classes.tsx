@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { deleteClass, listClasses, saveClass } from '../../api/checkins'
 import type { ClassRoom } from '../../api/types'
 import { useApi } from '../../api/useApi'
-import { Card, ConfirmButton, PageHead, Status } from '../../components/ui'
+import { Card, ConfirmButton, EditButton, Modal, PageHead, Status } from '../../components/ui'
 import { useReadOnly } from '../../auth/ViewContext'
+import { TRASH } from '../../components/icons'
 
-function ClassForm({ room, onDone, onCancel }: { room?: ClassRoom; onDone: () => void; onCancel?: () => void }) {
+function ClassForm({ room, onDone, onCancel }: { room?: ClassRoom; onDone: () => void; onCancel: () => void }) {
   const [name, setName] = useState(room?.name ?? '')
   const [size, setSize] = useState(String(room?.size ?? 25))
   const [error, setError] = useState('')
@@ -13,8 +14,6 @@ function ClassForm({ room, onDone, onCancel }: { room?: ClassRoom; onDone: () =>
     e.preventDefault()
     try {
       await saveClass({ name, size: Number(size) }, room?.id)
-      setError('')
-      if (!room) setName('')
       onDone()
     } catch (err) {
       setError((err as Error).message)
@@ -26,7 +25,7 @@ function ClassForm({ room, onDone, onCancel }: { room?: ClassRoom; onDone: () =>
         <label>Class name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="10-A" size={10} /></label>
         <label>Number of students<input type="number" value={size} onChange={(e) => setSize(e.target.value)} style={{ width: 130 }} /></label>
         <button className="primary">{room ? 'Save' : 'Add class'}</button>
-        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+        <button type="button" onClick={onCancel}>Cancel</button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
     </form>
@@ -36,13 +35,20 @@ function ClassForm({ room, onDone, onCancel }: { room?: ClassRoom; onDone: () =>
 export default function Classes() {
   const readOnly = useReadOnly()
   const { data, error, reload } = useApi(listClasses, 'classes')
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditing] = useState<ClassRoom | 'new' | null>(null)
   const [failed, setFailed] = useState('')
   const remove = (id: number) => deleteClass(id).then(() => { setFailed(''); reload() }, (e: Error) => setFailed(e.message))
+  const close = () => setEditing(null)
   return (
     <>
-      <PageHead title="Classes">A check-in never accepts more answers than the class has students.</PageHead>
-      {!readOnly && <Card title="Add a class"><ClassForm onDone={reload} /></Card>}
+      <PageHead title="Classes" source={!readOnly && <button className="primary" onClick={() => setEditing('new')}>Add class</button>}>
+        A check-in never accepts more answers than the class has students.
+      </PageHead>
+      {editing && (
+        <Modal title={editing === 'new' ? 'Add a class' : `Edit ${editing.name}`} onClose={close}>
+          <ClassForm room={editing === 'new' ? undefined : editing} onCancel={close} onDone={() => { close(); reload() }} />
+        </Modal>
+      )}
       {failed && <p role="alert" className="error">{failed}</p>}
       {!data ? <Status error={error} /> : (
         <Card title="Classes in this account">
@@ -51,15 +57,11 @@ export default function Classes() {
               <thead><tr><th>Class</th><th className="num">Students</th><th className="num">Check-ins</th>{!readOnly && <th>Actions</th>}</tr></thead>
               <tbody>{data.map((c) => (
                 <tr key={c.id}>
-                  {editing === c.id ? <td colSpan={4}><ClassForm room={c} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} /></td> : (
-                    <>
-                      <td>{c.name}</td><td className="num">{c.size}</td><td className="num">{c.checkins}</td>
-                      {!readOnly && <td><div className="row">
-                        <button onClick={() => setEditing(c.id)}>Edit</button>
-                        <ConfirmButton question={`Delete ${c.name}?`} onConfirm={() => remove(c.id)}>Delete</ConfirmButton>
-                      </div></td>}
-                    </>
-                  )}
+                  <td>{c.name}</td><td className="num">{c.size}</td><td className="num">{c.checkins}</td>
+                  {!readOnly && <td><div className="row">
+                    <EditButton label={`Edit ${c.name}`} onClick={() => setEditing(c)} />
+                    <ConfirmButton className="icon delete" label={`Delete ${c.name}`} question={`Delete ${c.name}?`} onConfirm={() => remove(c.id)}>{TRASH}</ConfirmButton>
+                  </div></td>}
                 </tr>
               ))}</tbody>
             </table></div>

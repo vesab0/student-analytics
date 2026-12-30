@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     help_max_requests: int = 40
     help_window_seconds: int = 600
 
+    app_url: str = "http://localhost:8080"
+    brevo_smtp_login: str = ""
+    brevo_api_key: str = ""
+    email_from: str = ""
+    invite_expire_days: int = 7
+
+    upload_dir: str = "/code/uploads"
+    max_upload_bytes: int = 4 * 1024**3
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

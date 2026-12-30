@@ -102,17 +102,27 @@ async def test_help_request_reaches_teacher(client, open_checkin):
 
 async def test_follow_up_answers(client, open_checkin):
     checkin, _, _ = open_checkin
-    token = uuid.uuid4().hex
     async with SessionLocal() as db:
-        db.add(FollowUp(checkin_id=checkin["id"], focus="phones", public_token=token))
+        asked = [FollowUp(checkin_id=checkin["id"], focus=f, ask=f, suggestions=[], public_token=uuid.uuid4().hex) for f in ("phones", "lateness")]
+        db.add_all(asked)
         await db.commit()
-    r = await client.get(f"/public/follow-up/{token}")
-    assert r.status_code == 200 and r.json()["open"] and len(r.json()["options"]) == 6
-    url = f"/public/follow-up/{token}/answers"
-    aid = str(uuid.uuid4())
-    assert (await client.post(url, json={"id": aid, "option": 0})).status_code == 204
-    assert (await client.post(url, json={"id": aid, "option": 0})).status_code == 204
-    assert (await client.post(url, json={"id": str(uuid.uuid4()), "option": 6})).status_code == 422
+        phones, lateness = (str(f.id) for f in asked)
+
+    page = f"/public/follow-up/{checkin['public_token']}"
+    r = await client.get(page)
+    assert r.status_code == 200 and r.json()["open"] and [q["id"] for q in r.json()["questions"]] == [int(phones), int(lateness)]
+
+    async def send(answers, sid=None):
+        return (await client.post(f"{page}/answers", json={"id": sid or str(uuid.uuid4()), "answers": answers})).status_code
+
+    sid = str(uuid.uuid4())
+    both = {phones: "The lesson is boring", lateness: "Transport is bad"}
+    assert await send(both, sid) == 204
+    assert await send(both, sid) == 204
+    assert await send({phones: "   "}) == 422
+    assert await send({phones: "a" * 501}) == 422
+    assert await send({"999999": "Hi"}) == 422
     for _ in range(4):
-        assert (await client.post(url, json={"id": str(uuid.uuid4()), "option": 1})).status_code == 204
-    assert (await client.post(url, json={"id": str(uuid.uuid4()), "option": 1})).status_code == 409
+        assert await send({phones: "More group work", lateness: ""}) == 204
+    assert await send({phones: "One too many"}) == 409
+    assert await send({lateness: "Still room here"}) == 204

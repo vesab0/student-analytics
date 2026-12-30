@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { deletePlan, listPlans, savePlan, setPlanStatus } from '../api/checkins'
+import { deletePlan, listPlans, savePlan, setPlanNote, setPlanStatus } from '../api/checkins'
 import type { ActionPlan } from '../api/types'
 import { META } from '../demo/pisa'
 import { date, pct } from '../format'
-import { ConfirmButton, Tag } from './ui'
+import Note from './Note'
+import { ConfirmButton, EditButton, Modal } from './ui'
 import { useReadOnly } from '../auth/ViewContext'
+import { TRASH } from './icons'
 
 type Row = Awaited<ReturnType<typeof listPlans>>[number]
 export type PlanTopic = [code: string, measure: string]
@@ -13,7 +15,7 @@ export type PlanTopic = [code: string, measure: string]
 const inTwoWeeks = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
 
 export function PlanForm({ checkinId, topics, plan, start, onDone, onCancel }: {
-  checkinId: number; topics: PlanTopic[]; plan?: ActionPlan; start?: { question: string; goal: number }; onDone: () => void; onCancel?: () => void
+  checkinId: number; topics: PlanTopic[]; plan?: ActionPlan; start?: { question: string; goal: number }; onDone: () => void; onCancel: () => void
 }) {
   const [text, setText] = useState(plan?.text ?? '')
   const [due, setDue] = useState(plan?.due_date ?? inTwoWeeks)
@@ -25,9 +27,6 @@ export function PlanForm({ checkinId, topics, plan, start, onDone, onCancel }: {
     e.preventDefault()
     try {
       await savePlan(checkinId, { text, due_date: due, question: question || null, goal: canHaveGoal && goal ? Number(goal) : null }, plan?.id)
-      setText('')
-      setGoal('')
-      setError('')
       onDone()
     } catch (err) {
       setError((err as Error).message)
@@ -49,7 +48,7 @@ export function PlanForm({ checkinId, topics, plan, start, onDone, onCancel }: {
       {error && <p role="alert" className="error">{error}</p>}
       <div className="row">
         <button className="primary">{plan ? 'Save changes' : 'Add action plan'}</button>
-        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+        <button type="button" onClick={onCancel}>Cancel</button>
       </div>
     </form>
   )
@@ -59,45 +58,66 @@ export function PlanList({ rows, topicsOf, onChange, showCheckin = false }: {
   rows: Row[]; topicsOf: (checkinId: number) => PlanTopic[]; onChange: () => void; showCheckin?: boolean
 }) {
   const readOnly = useReadOnly()
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditing] = useState<ActionPlan | null>(null)
   const [error, setError] = useState('')
   const run = (action: Promise<void>) => action.then(() => { setError(''); onChange() }, (e: Error) => setError(e.message))
   if (!rows.length) return <p className="muted">No action plans yet.</p>
+  const todo = rows.filter(({ plan }) => plan.status === 'open')
+  const done = rows.filter(({ plan }) => plan.status !== 'open')
+
+  const list = (items: Row[]) => (
+    <ul className="todo">
+      {items.map(({ plan, title, classroom, about, progress }) => (
+        <li key={plan.id}>
+          <div>
+            <p>
+              {about
+                ? <>You want to help <strong>{classroom}</strong> with: <strong>{about}</strong></>
+                : <>You made a plan for <strong>{classroom}</strong></>}
+            </p>
+            <blockquote>{plan.text}</blockquote>
+            {plan.goal !== null && (
+              <p className="small">
+                Goal: {plan.goal}%{progress && <>. It was {pct(progress.start)}. {progress.latest
+                  ? <>Now it is {pct(progress.latest.pct)}, <strong>{progress.latest.reached ? 'goal reached' : 'not there yet'}</strong>{progress.latest.unsure && ' (the change could be chance)'}.</>
+                  : 'Run another check-in to see if it changed.'}</>}
+              </p>
+            )}
+            <p className="muted small">
+              {plan.status === 'open' ? 'Do it by' : 'Was due'} {date(plan.due_date)}
+              {showCheckin && <> · <Link to={`/checkins/${plan.checkin_id}`}>{title}</Link></>}
+            </p>
+          </div>
+          {!readOnly && (
+            <div className="actions small">
+              {plan.status === 'open'
+                ? <button className="primary" onClick={() => run(setPlanStatus(plan.id, 'done'))}>I did this</button>
+                : <button onClick={() => run(setPlanStatus(plan.id, 'open'))}>Move back to to-do</button>}
+              <EditButton label="Edit plan" onClick={() => setEditing(plan)} />
+              <ConfirmButton className="icon delete" label="Delete plan" question="Delete this plan?" onConfirm={() => run(deletePlan(plan.id))}>{TRASH}</ConfirmButton>
+            </div>
+          )}
+          <Note value={plan.note} readOnly={readOnly} onSave={(note) => setPlanNote(plan.id, note).then(onChange)} />
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <>
       {error && <p role="alert" className="error">{error}</p>}
-      <ul className="compare">
-        {rows.map(({ plan, title, classroom, about, progress }) => (
-          <li key={plan.id} style={{ display: 'block' }}>
-            {editing === plan.id ? (
-              <PlanForm checkinId={plan.checkin_id} topics={topicsOf(plan.checkin_id)} plan={plan} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChange() }} />
-            ) : (
-              <div className="stack">
-                <div>
-                  <p>{plan.text}</p>
-                  <p className="muted small">
-                    {showCheckin && <><Link to={`/checkins/${plan.checkin_id}`}>{classroom}, {title}</Link>. </>}
-                    {about ?? 'The whole check-in'}. Due {date(plan.due_date)}
-                  </p>
-                  {plan.goal !== null && (
-                    <p className="small">
-                      Goal: {plan.goal}%.{progress && <> Started at {pct(progress.start)}. {progress.latest
-                        ? <><strong>{progress.latest.title}: {pct(progress.latest.pct)}, {progress.latest.reached ? 'goal reached' : 'not there yet'}.</strong>{progress.latest.unsure && ' The change is small enough to be chance.'}</>
-                        : 'Run another check-in to see if it changed.'}</>}
-                    </p>
-                  )}
-                </div>
-                <div className="row">
-                  <Tag kind={plan.status} />
-                  {!readOnly && <><button onClick={() => run(setPlanStatus(plan.id, plan.status === 'open' ? 'done' : 'open'))}>{plan.status === 'open' ? 'Mark as done' : 'Reopen'}</button>
-                  <button onClick={() => setEditing(plan.id)}>Edit</button>
-                  <ConfirmButton question="Delete this plan?" onConfirm={() => run(deletePlan(plan.id))}>Delete</ConfirmButton></>}
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      {todo.length ? list(todo) : <p className="muted">Nothing left to do.</p>}
+      {done.length > 0 && (
+        <details>
+          <summary>Done ({done.length})</summary>
+          {list(done)}
+        </details>
+      )}
+      {editing && (
+        <Modal title="Edit action plan" onClose={() => setEditing(null)}>
+          <PlanForm checkinId={editing.checkin_id} topics={topicsOf(editing.checkin_id)} plan={editing} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChange() }} />
+        </Modal>
+      )}
     </>
   )
 }

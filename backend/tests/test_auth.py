@@ -3,6 +3,7 @@ import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.core.security import create_invite_token
 from app.main import app
 
 PASSWORD = "correct-horse-battery"
@@ -18,9 +19,14 @@ def new_email() -> str:
     return f"{uuid.uuid4().hex[:12]}@example.com"
 
 
+async def create_account(client, email, role="teacher", password=PASSWORD):
+    token = create_invite_token(email, role)
+    return await client.post("/auth/invite/accept", json={"token": token, "password": password})
+
+
 async def register_and_login(client, email=None):
     email = email or new_email()
-    r = await client.post("/auth/register", json={"email": email, "password": PASSWORD})
+    r = await create_account(client, email)
     assert r.status_code == 201
     r = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
     assert r.status_code == 200
@@ -33,7 +39,7 @@ async def test_health(client):
     assert r.json() == {"status": "ok", "db": "ok", "redis": "ok"}
 
 
-async def test_register_login_me(client):
+async def test_login_me(client):
     email, token = await register_and_login(client)
     r = await client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
@@ -42,17 +48,13 @@ async def test_register_login_me(client):
     assert "hashed_password" not in body
 
 
-async def test_duplicate_register_conflict(client):
-    email, _ = await register_and_login(client)
-    r = await client.post("/auth/register", json={"email": email, "password": PASSWORD})
-    assert r.status_code == 409
+async def test_nobody_can_register_without_an_invite(client):
+    body = {"email": new_email(), "password": PASSWORD}
+    assert (await client.post("/auth/register", json=body)).status_code == 404
 
 
-async def test_register_rejects_short_password_and_bad_email(client):
-    r = await client.post("/auth/register", json={"email": new_email(), "password": "short"})
-    assert r.status_code == 422
-    r = await client.post("/auth/register", json={"email": "not-an-email", "password": PASSWORD})
-    assert r.status_code == 422
+async def test_invite_rejects_short_password(client):
+    assert (await create_account(client, new_email(), password="short")).status_code == 422
 
 
 async def test_wrong_password_401(client):

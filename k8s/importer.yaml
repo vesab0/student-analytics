@@ -1,0 +1,37 @@
+# Shares the uploads volume with the api. ReadWriteOnce is enough on one node (kind).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: uploads}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: class-checkin-import:local
+          command: [sh, -c, 'until alembic current 2>/dev/null | grep -q head; do sleep 3; done']
+          envFrom: [{secretRef: {name: app-env}}]
+      containers:
+        - name: importer
+          image: class-checkin-import:local
+          command: [python, -m, pipeline.importer]
+          envFrom: [{secretRef: {name: app-env}}]
+          env: [{name: SPARK_DRIVER_MEMORY, value: 1g}, {name: SPARK_MASTER, value: "local[2]"}]
+          volumeMounts: [{name: uploads, mountPath: /code/uploads}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 4Gi}
+      volumes:
+        - name: uploads
+          persistentVolumeClaim: {claimName: uploads}

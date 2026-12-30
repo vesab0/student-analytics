@@ -15,10 +15,18 @@ export default function Survey() {
   const [answers, setAnswers] = useState<Answers>({})
   const [sent, setSent] = useState(false)
   const [failed, setFailed] = useState('')
+  const [step, setStep] = useState(-1) // -1 is the intro, then one step per question
   if (!data) return <main className="survey"><Status error={error} /></main>
+
+  function go(to: number) {
+    setStep(to)
+    setFailed('')
+    scrollTo(0, 0)
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (step < data!.questions.length - 1) return go(step + 1)
     try {
       await submitAnswers(token, id, answers)
       setSent(true)
@@ -31,47 +39,78 @@ export default function Survey() {
   if (sent) {
     return (
       <main className="survey">
-        <div><h1>Thank you, your answers were sent</h1><p className="muted">Here is how many 15-year-olds around the world gave the same answer as you.</p></div>
-        <section className="card">
-          {data.questions.filter((q) => answers[q.code] !== undefined).map((q) => (
-            <div key={q.code}>
-              <p className="muted small">{q.text}</p>
-              <p>{q.options.find((o) => o.code === answers[q.code])!.label}: {data.world[q.code]?.[answers[q.code]] !== undefined && <strong>, {pct(data.world[q.code][answers[q.code]])}</strong>}</p>
-            </div>
-          ))}
-        </section>
+        <div className="intro">
+          <span className="done-mark" aria-hidden="true">✓</span>
+          <h1>Thank you!</h1>
+          <p>Your answers were sent.</p>
+        </div>
         <AskForHelp key={id} token={token} />
-        {DEMO && <button onClick={() => { setId(uuid()); setAnswers({}); setSent(false); setFailed('') }}>Demo: answer as another student</button>}
+        <details key={`world-${id}`} className="fold">
+          <summary>Who answered like you?</summary>
+          <ul className="same">
+            {data.questions.filter((q) => answers[q.code] !== undefined).map((q) => {
+              const share = data.world[q.code]?.[answers[q.code]]
+              return (
+                <li key={q.code}>
+                  <p className="muted small">{q.text}</p>
+                  <p><strong>{q.options.find((o) => o.code === answers[q.code])!.label}</strong></p>
+                  {share !== undefined && (
+                    <>
+                      <div className="dots" aria-hidden="true">
+                        {Array.from({ length: 10 }, (_, i) => <i key={i} className={i < Math.round(share / 10) ? 'on' : undefined} />)}
+                      </div>
+                      <p className="small"><b>{pct(share)}</b> of 15-year-olds in the world said this too</p>
+                    </>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+        {DEMO && <button onClick={() => { setId(uuid()); setAnswers({}); setSent(false); setStep(-1); setFailed('') }}>Demo: answer as another student</button>}
       </main>
     )
   }
   if (!data.open) return <main className="survey"><h1>This check-in is closed</h1><p className="muted">Your teacher is no longer collecting answers.</p></main>
+  if (step < 0) {
+    return (
+      <main className="survey">
+        <div className="intro">
+          <h1>{data.title}</h1>
+          <p>{data.questions.length} questions, about 2 minutes. We don’t ask for your name, and your teacher only sees totals for the class. Skip any question you don’t want to answer.</p>
+        </div>
+        <button className="primary send" onClick={() => go(0)}>Start</button>
+      </main>
+    )
+  }
+  const q = data.questions[step]
+  const last = step === data.questions.length - 1
   return (
     <main className="survey">
-      <div>
-        <h1>{data.title}</h1>
-        <p>{data.questions.length} questions, about 2 minutes. We don’t ask for your name, and your teacher only sees totals for the class. Skip any question you don’t want to answer.</p>
-      </div>
-      <form className="stack" onSubmit={submit}>
-        {data.questions.map((q, i) => (
-          <fieldset key={q.code}>
-            <legend>{i + 1}. {q.text}</legend>
-            {q.options.map((o) => (
-              <label key={o.code} className="check">
-                <input type="radio" name={q.code} checked={answers[q.code] === o.code} onChange={() => setAnswers({ ...answers, [q.code]: o.code })} />{o.label}
-              </label>
-            ))}
-          </fieldset>
-        ))}
+      <form className="steps" onSubmit={submit}>
+        <div className="progress">
+          <p className="muted small" aria-live="polite">Question {step + 1} of {data.questions.length}</p>
+          <progress aria-hidden="true" value={step + 1} max={data.questions.length} />
+        </div>
+        <fieldset key={q.code}>
+          <legend>{q.text}</legend>
+          {q.options.map((o) => (
+            <label key={o.code} className="check">
+              <input type="radio" name={q.code} checked={answers[q.code] === o.code} onChange={() => setAnswers({ ...answers, [q.code]: o.code })} />{o.label}
+            </label>
+          ))}
+        </fieldset>
         {failed && <p role="alert" className="error">{failed}</p>}
-        <button className="primary send">Send {Object.keys(answers).length} of {data.questions.length} answers</button>
+        <div className="step-nav">
+          <button type="button" onClick={() => go(step - 1)}>Previous</button>
+          <button className="primary">{last ? `Send ${Object.keys(answers).length} of ${data.questions.length} answers` : 'Next'}</button>
+        </div>
       </form>
     </main>
   )
 }
 
 function AskForHelp({ token }: { token: string }) {
-  const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
   const [name, setName] = useState('')
   const [topic, setTopic] = useState(HELP_TOPICS[0])
@@ -87,23 +126,18 @@ function AskForHelp({ token }: { token: string }) {
     }
   }
   return (
-    <section className="card">
-      <h2>Would you like to talk to someone?</h2>
-      {sent ? <p role="status">Your request was sent. Your teacher will come to you.</p> : (
-        <>
-          <p>You can ask your teacher for a private talk. They see your name and what you write here, but not your survey answers.</p>
-          {!open ? <div><button onClick={() => setOpen(true)}>Ask for a talk</button></div> : (
-            <form className="stack" onSubmit={submit}>
-              <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
-              <label>What is it about?<select value={topic} onChange={(e) => setTopic(e.target.value)}>{HELP_TOPICS.map((t) => <option key={t}>{t}</option>)}</select></label>
-              <label>Anything you want to add (optional)<textarea maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
-              {failed && <p role="alert" className="error">{failed}</p>}
-              <div className="row"><button className="primary">Send request</button><button type="button" onClick={() => setOpen(false)}>Cancel</button></div>
-            </form>
-          )}
-        </>
+    <details className="fold" open>
+      <summary>Want to talk to someone?</summary>
+      {sent ? <p role="status">Sent. Your teacher will come to you.</p> : (
+        <form className="stack" onSubmit={submit}>
+          <p className="muted small">Your teacher sees your name and this message, not your answers.</p>
+          <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
+          <label>What is it about?<select value={topic} onChange={(e) => setTopic(e.target.value)}>{HELP_TOPICS.map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label>More (optional)<textarea maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
+          {failed && <p role="alert" className="error">{failed}</p>}
+          <button className="primary send">Send</button>
+        </form>
       )}
-      <p className="muted small">If you are in danger now, don’t wait for a reply. Tell an adult near you or call the police on 192.</p>
-    </section>
+    </details>
   )
 }

@@ -1,8 +1,8 @@
-import { FOCUS, HELP_TOPICS, META, pisa } from './pisa'
+import { HELP_TOPICS, META, pisa } from './pisa'
 import { buildReport, estimateIf, margin, MIN_ANSWERS, modelQuestions, replayMatches, share } from './report'
 import { newToken, read, session, write } from './store'
 import { ApiError } from '../api/client'
-import type { ActionPlan, Answers, Checkin, CheckinDetail, ClassRoom, FocusKey, HelpRequest, Question, Submission } from '../api/types'
+import type { ActionPlan, Answers, Checkin, CheckinDetail, ClassRoom, FocusKey, HelpRequest, Question, Submission, Wording } from '../api/types'
 
 type Db = ReturnType<typeof read>
 
@@ -282,7 +282,7 @@ export async function savePlan(checkinId: number, input: PlanInput, id?: number)
   teacherWrite((db) => {
     const checkin = ownCheckin(db, checkinId)
     if (input.question && !checkin.questions.includes(input.question)) throw new ApiError(422, 'That question is not in this check-in')
-    if (id === undefined) db.plans.push({ ...input, text, id: db.nextId++, checkin_id: checkinId, status: 'open' })
+    if (id === undefined) db.plans.push({ ...input, text, id: db.nextId++, checkin_id: checkinId, status: 'open', note: '' })
     else Object.assign(ownPlan(db, id), { ...input, text })
   })
 }
@@ -296,6 +296,10 @@ function ownPlan(db: Db, id: number) {
 
 export async function setPlanStatus(id: number, status: ActionPlan['status']) {
   teacherWrite((db) => void (ownPlan(db, id).status = status))
+}
+
+export async function setPlanNote(id: number, note: string) {
+  teacherWrite((db) => void (ownPlan(db, id).note = note.trim().slice(0, 2000)))
 }
 
 export async function deletePlan(id: number) {
@@ -316,23 +320,40 @@ export async function whatIf(id: number, targets: Partial<Record<FocusKey, numbe
 
 export async function listFollowUps(checkinId: number) {
   const db = read()
-  ownCheckin(db, checkinId)
+  const { token } = ownCheckin(db, checkinId)
   return db.followUps.filter((f) => f.checkin_id === checkinId).map((followUp) => {
     const given = db.followUpAnswers.filter((a) => a.followup_id === followUp.id)
     return {
-      followUp, answered: given.length, madeUp: given.some((a) => a.source === 'sample'),
-      results: given.length < MIN_ANSWERS ? null : FOCUS[followUp.focus].options
-        .map((label, option) => ({ label, count: given.filter((a) => a.option === option).length }))
-        .sort((a, b) => b.count - a.count),
+      followUp: { ...followUp, token }, answered: given.length, madeUp: given.some((a) => a.source === 'sample'),
+      results: given.length < MIN_ANSWERS ? null : [...given].sort((a, b) => a.id.localeCompare(b.id)).map((a) => a.text),
     }
   })
 }
 
-export async function askFollowUp(checkinId: number, focus: FocusKey) {
+function clean({ ask, suggestions }: Wording): Wording {
+  if (!ask.trim()) throw new ApiError(422, 'Write the question first')
+  return { ask: ask.trim().slice(0, 300), suggestions: [...new Set(suggestions.map((s) => s.trim().slice(0, 100)).filter(Boolean))].slice(0, 8) }
+}
+
+export async function askFollowUp(checkinId: number, question: Wording & { focus: FocusKey | null }) {
+  const wording = clean(question)
   teacherWrite((db) => {
     if (ownCheckin(db, checkinId).status === 'draft') throw new ApiError(409, 'Open the check-in first')
-    if (db.followUps.some((f) => f.checkin_id === checkinId && f.focus === focus)) throw new ApiError(409, 'You already asked about this')
-    db.followUps.push({ id: db.nextId++, checkin_id: checkinId, focus, token: newToken(), status: 'open' })
+    const asked = db.followUps.filter((f) => f.checkin_id === checkinId)
+    if (question.focus && asked.some((f) => f.focus === question.focus)) throw new ApiError(409, 'You already asked about this')
+    if (asked.length >= 10) throw new ApiError(409, 'You can ask at most 10 questions')
+    db.followUps.push({ id: db.nextId++, checkin_id: checkinId, focus: question.focus, ...wording, token: newToken(), status: 'open' })
+  })
+}
+
+export async function updateFollowUp(id: number, input: Wording) {
+  const wording = clean(input)
+  teacherWrite((db) => {
+    const found = ownFollowUp(db, id)
+    if (wording.ask !== found.ask && db.followUpAnswers.some((a) => a.followup_id === id)) {
+      throw new ApiError(409, 'Students have already answered this wording. Delete it and ask a new question.')
+    }
+    Object.assign(found, wording)
   })
 }
 
@@ -355,32 +376,44 @@ export async function deleteFollowUp(id: number) {
   })
 }
 
+function followUpsOf(db: Db, token: string) {
+  const checkin = db.checkins.find((c) => c.token === token && c.status !== 'draft')
+  if (!checkin) throw new ApiError(404, 'This link does not work. Ask your teacher for a new one.')
+  return { checkin, asked: db.followUps.filter((f) => f.checkin_id === checkin.id) }
+}
+
 export async function getFollowUp(token: string) {
-  const found = read().followUps.find((f) => f.token === token)
-  if (!found) throw new ApiError(404, 'This link does not work. Ask your teacher for a new one.')
-  return { open: found.status === 'open', ask: FOCUS[found.focus].ask, options: FOCUS[found.focus].options }
+  const questions = followUpsOf(read(), token).asked.filter((f) => f.status === 'open')
+    .map((f) => ({ id: f.id, ask: f.ask, suggestions: f.suggestions }))
+  return { open: questions.length > 0, questions }
 }
 
-function addFollowUpAnswer(db: Db, token: string, id: string, option: number, source: 'live' | 'sample') {
-  const found = db.followUps.find((f) => f.token === token)
-  if (!found) throw new ApiError(404, 'This link does not work. Ask your teacher for a new one.')
-  if (found.status === 'closed') throw new ApiError(409, 'This question is closed')
-  if (FOCUS[found.focus].options[option] === undefined) throw new ApiError(422, 'Choose one of the answers')
-  if (db.followUpAnswers.some((a) => a.id === id)) return
-  const checkin = db.checkins.find((c) => c.id === found.checkin_id)!
+function addFollowUpAnswers(db: Db, token: string, id: string, answers: Record<number, string>, source: 'live' | 'sample') {
+  const { checkin, asked } = followUpsOf(db, token)
+  const written = Object.entries(answers).map(([key, text]) => [Number(key), text.trim().slice(0, 500)] as const).filter(([, text]) => text)
+  if (!written.length) throw new ApiError(422, 'Write an answer first')
   const size = db.classes.find((c) => c.id === checkin.class_id)!.size
-  if (db.followUpAnswers.filter((a) => a.followup_id === found.id).length >= size) throw new ApiError(409, 'Everyone in this class has already answered')
-  db.followUpAnswers.push({ id, followup_id: found.id, option, source })
+  for (const [followUp, text] of written) {
+    const found = asked.find((f) => f.id === followUp)
+    if (!found) throw new ApiError(422, 'That question was not asked')
+    if (found.status === 'closed') throw new ApiError(409, 'This question is closed')
+    const answerId = `${id}:${followUp}`
+    if (db.followUpAnswers.some((a) => a.id === answerId)) continue
+    if (db.followUpAnswers.filter((a) => a.followup_id === followUp).length >= size) throw new ApiError(409, 'Everyone in this class has already answered')
+    db.followUpAnswers.push({ id: answerId, followup_id: followUp, text, source })
+  }
 }
 
-export async function answerFollowUp(token: string, id: string, option: number) {
-  write((db) => addFollowUpAnswer(db, token, id, option, 'live'))
+export async function answerFollowUp(token: string, id: string, answers: Record<number, string>) {
+  write((db) => addFollowUpAnswers(db, token, id, answers, 'live'))
 }
 
 export async function addMadeUpFollowUpAnswers(id: number) {
   teacherWrite((db) => {
-    const { token } = ownFollowUp(db, id)
-    for (const option of [0, 0, 0, 0, 0, 1, 1, 1, 2, 3, 4, 5]) addFollowUpAnswer(db, token, newToken(), option, 'sample')
+    const { checkin_id, suggestions } = ownFollowUp(db, id)
+    const { token } = db.checkins.find((c) => c.id === checkin_id)!
+    const texts = suggestions.length ? suggestions : ['More time to ask questions', 'More group work']
+    for (const n of [0, 0, 0, 0, 0, 1, 1, 1, 2, 3, 4, 5]) addFollowUpAnswers(db, token, newToken(), { [id]: texts[n % texts.length] }, 'sample')
   })
 }
 
@@ -391,7 +424,7 @@ export async function requestHelp(token: string, input: Pick<HelpRequest, 'name'
   write((db) => {
     const checkin = db.checkins.find((c) => c.token === token && c.status !== 'draft')
     if (!checkin) throw new ApiError(404, 'This link does not work. Ask your teacher for a new one.')
-    db.help.push({ id: db.nextId++, class_id: checkin.class_id, name, topic: input.topic, message: input.message.trim().slice(0, 500), date: new Date().toISOString().slice(0, 10), status: 'new' })
+    db.help.push({ id: db.nextId++, class_id: checkin.class_id, name, topic: input.topic, message: input.message.trim().slice(0, 500), date: new Date().toISOString().slice(0, 10), status: 'new', note: '' })
   })
 }
 
@@ -419,6 +452,10 @@ function ownHelp(db: Db, id: HelpRequest['id']) {
 
 export async function setHelpStatus(id: HelpRequest['id'], status: HelpRequest['status']) {
   teacherWrite((db) => void (ownHelp(db, id).status = status))
+}
+
+export async function setHelpNote(id: HelpRequest['id'], note: string) {
+  teacherWrite((db) => void (ownHelp(db, id).note = note.trim().slice(0, 2000)))
 }
 
 export async function deleteHelp(id: HelpRequest['id']) {

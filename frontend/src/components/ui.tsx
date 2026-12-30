@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { PENCIL } from './icons'
 
 const SOURCES = { pisa: 'Real PISA 2025 data', replay: 'Replay of real PISA answers', live: 'Live answers', sample: 'Made-up demo data' }
 
@@ -52,15 +53,42 @@ export function Tag({ kind }: { kind: string }) {
   return <span className={`tag ${kind}`}>{TAGS[kind] ?? kind}</span>
 }
 
-export function ConfirmButton({ children, question, onConfirm }: { children: ReactNode; question: string; onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking) return <button onClick={() => setAsking(true)}>{children}</button>
+export function EditButton({ onClick, label = 'Edit' }: { onClick: () => void; label?: string }) {
+  return <button type="button" className="icon edit" aria-label={label} title={label} onClick={onClick}>{PENCIL}</button>
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const heading = useId()
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
   return (
-    <span className="row">
-      <span className="small">{question}</span>
-      <button className="danger" onClick={onConfirm}>Yes, delete</button>
-      <button onClick={() => setAsking(false)}>Keep</button>
-    </span>
+    <dialog ref={ref} className="modal stack" aria-labelledby={heading} onClose={() => { if (!ref.current?.open) onClose() }}>
+      <h2 id={heading}>{title}</h2>
+      {children}
+    </dialog>
+  )
+}
+
+export function ConfirmButton({ children, question, onConfirm, className, label }: {
+  children: ReactNode; question: string; onConfirm: () => void; className?: string; label?: string
+}) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <button type="button" className={className} aria-label={label} title={label} onClick={() => setAsking(true)}>{children}</button>
+      {asking && (
+        <Modal title={question} onClose={() => setAsking(false)}>
+          <div className="row">
+            <button onClick={() => setAsking(false)}>Keep</button>
+            <button className="danger" onClick={() => { setAsking(false); onConfirm() }}>Yes, delete</button>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 

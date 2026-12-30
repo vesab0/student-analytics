@@ -35,6 +35,27 @@ def create_access_token(user_id: int, role: str) -> tuple[str, str, int]:
     return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm), jti, ttl
 
 
+# The audience keeps the two kinds of token apart: an invite is refused as a login and the other way round.
+INVITE_AUDIENCE = "invite"
+
+
+def create_invite_token(email: str, role: str) -> str:
+    expires = datetime.now(timezone.utc) + timedelta(days=settings.invite_expire_days)
+    payload = {"email": email, "role": role, "aud": INVITE_AUDIENCE, "exp": expires}
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_invite_token(token: str) -> tuple[str, str]:
+    payload = jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[settings.jwt_algorithm],
+        audience=INVITE_AUDIENCE,
+        options={"require": ["exp", "aud", "email", "role"]},
+    )
+    return payload["email"], payload["role"]
+
+
 def decode_access_token(token: str) -> dict:
     return jwt.decode(
         token,

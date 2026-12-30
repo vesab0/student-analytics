@@ -6,7 +6,7 @@ WORKDIR /code
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && install -d -o appuser -g appuser /code/uploads
 COPY --chown=appuser:appuser . .
 USER appuser
 

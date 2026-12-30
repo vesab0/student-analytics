@@ -1,7 +1,7 @@
 import type * as fake from '../demo/fakeCheckins'
 import { META } from '../demo/pisa'
 import { request } from './client'
-import type { ActionPlan, Answers, Checkin, CheckinDetail, CheckinStatus, ClassRoom, FocusKey, FollowUp, HelpRequest, Question, Report } from './types'
+import type { ActionPlan, Answers, Checkin, CheckinDetail, CheckinStatus, ClassRoom, FocusKey, FollowUp, HelpRequest, Question, Report, Wording } from './types'
 
 const send = <T = void>(method: string, path: string, body?: unknown) =>
   request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -42,6 +42,7 @@ interface ServerPlan {
   goal: number | null
   due_date: string
   status: 'open' | 'done'
+  note: string
   progress: { start: number; latest: { title: string; pct: number; reached: boolean; unsure: boolean } | null } | null
 }
 
@@ -152,6 +153,8 @@ export async function savePlan(checkinId: number, input: Pick<ActionPlan, 'text'
 
 export const setPlanStatus = (id: number, status: ActionPlan['status']) => send('PATCH', `/teacher/plans/${id}`, { status })
 
+export const setPlanNote = (id: number, note: string) => send('PUT', `/teacher/plans/${id}/note`, { note })
+
 export const deletePlan = (id: number) => send('DELETE', `/teacher/plans/${id}`)
 
 interface ServerHelp {
@@ -163,19 +166,22 @@ interface ServerHelp {
   message: string | null
   requested_on: string
   status: HelpRequest['status']
+  note: string
 }
 
 export async function listHelp() {
   const found = await request<ServerHelp[]>('/teacher/help')
   const count = (status: HelpRequest['status']) => found.filter((h) => h.status === status).length
   const requests = found.map((h) => ({
-    request: { id: h.id, class_id: h.class_id, name: h.name, topic: h.topic, message: h.message ?? '', date: h.requested_on, status: h.status },
+    request: { id: h.id, class_id: h.class_id, name: h.name, topic: h.topic, message: h.message ?? '', date: h.requested_on, status: h.status, note: h.note },
     classroom: h.class_name,
   })) as { request: HelpRequest; classroom: string }[] | null
   return { counts: { new: count('new'), talked: count('talked'), done: count('done') }, requests }
 }
 
 export const setHelpStatus = (id: HelpRequest['id'], status: HelpRequest['status']) => send('PATCH', `/teacher/help/${id}`, { status })
+
+export const setHelpNote = (id: HelpRequest['id'], note: string) => send('PUT', `/teacher/help/${id}/note`, { note })
 
 export const deleteHelp = (id: HelpRequest['id']) => send('DELETE', `/teacher/help/${id}`)
 
@@ -202,10 +208,10 @@ export const requestHelp = (token: string, input: Pick<HelpRequest, 'name' | 'to
   send('POST', `/public/survey/${encodeURIComponent(token)}/help`, input)
 
 export const getFollowUp = (token: string) =>
-  request<{ open: boolean; ask: string; options: string[] }>(`/public/follow-up/${encodeURIComponent(token)}`)
+  request<{ open: boolean; questions: { id: number; ask: string; suggestions: string[] }[] }>(`/public/follow-up/${encodeURIComponent(token)}`)
 
-export const answerFollowUp = (token: string, id: string, option: number) =>
-  send('POST', `/public/follow-up/${encodeURIComponent(token)}/answers`, { id, option })
+export const answerFollowUp = (token: string, id: string, answers: Record<number, string>) =>
+  send('POST', `/public/follow-up/${encodeURIComponent(token)}/answers`, { id, answers })
 
 export const whatIf = (id: number, targets: Partial<Record<FocusKey, number>>) =>
   send<{ now: number; then: number }>('POST', `/teacher/checkins/${id}/what-if`, { targets })
@@ -213,7 +219,7 @@ export const whatIf = (id: number, targets: Partial<Record<FocusKey, number>>) =
 interface ServerFollowUp {
   follow_up: FollowUp
   answered: number
-  results: { label: string; count: number }[] | null
+  results: string[] | null
 }
 
 export async function listFollowUps(checkinId: number) {
@@ -221,7 +227,10 @@ export async function listFollowUps(checkinId: number) {
   return found.map(({ follow_up, answered, results }) => ({ followUp: follow_up, answered, results, madeUp: false }))
 }
 
-export const askFollowUp = (checkinId: number, focus: FocusKey) => send('POST', `/teacher/checkins/${checkinId}/follow-ups`, { focus })
+export const askFollowUp = (checkinId: number, question: Wording & { focus: FocusKey | null }) =>
+  send('POST', `/teacher/checkins/${checkinId}/follow-ups`, question)
+
+export const updateFollowUp = (id: number, wording: Wording) => send('PUT', `/teacher/follow-ups/${id}`, wording)
 
 export const closeFollowUp = (id: number) => send('POST', `/teacher/follow-ups/${id}/close`)
 

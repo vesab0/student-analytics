@@ -6,6 +6,7 @@ import { useReadOnly } from '../auth/ViewContext'
 import Imports from '../pages/admin/Imports'
 import Questions from '../pages/admin/Questions'
 import Users from '../pages/admin/Users'
+import Guide from '../pages/Guide'
 import NotFound from '../pages/NotFound'
 import CheckinForm from '../pages/teacher/CheckinForm'
 import CheckinPage from '../pages/teacher/CheckinPage'
@@ -31,6 +32,7 @@ export default function StaffRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={HOME[role]} />
+        <Route path="guide" element={<Guide />} />
         <Route element={<Only role="teacher" />}>
           <Route element={<CanEdit />}>
             <Route path="checkins/new" element={<CheckinForm />} />

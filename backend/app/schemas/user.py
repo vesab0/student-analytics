@@ -3,8 +3,8 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
-class UserCreate(BaseModel):
-    email: EmailStr
+class InviteAccept(BaseModel):
+    token: str = Field(max_length=1000)
     password: str = Field(min_length=8, max_length=128)
 
 

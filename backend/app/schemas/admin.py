@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.teacher import OptionOut
 
@@ -15,6 +15,11 @@ class UserPatch(BaseModel):
         if self.role is None and self.is_active is None:
             raise ValueError("Nothing to change")
         return self
+
+
+class InviteCreate(BaseModel):
+    email: EmailStr
+    role: Literal["teacher", "admin"]
 
 
 class AdminQuestionOut(BaseModel):
@@ -70,4 +75,5 @@ class ImportRunOut(BaseModel):
     rows_rejected: int
     answers_saved: int
     issues: list[dict]
+    error: str | None
     rejected: list[RejectedRowOut]
