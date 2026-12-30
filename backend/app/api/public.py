@@ -2,12 +2,13 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.limits import limit_help, limit_public
 from app.core import kafka
-from app.db import queue_state
+from app.db import queue_state, survey_cache
 from app.db.session import get_db
 from app.models import (
     Benchmark,
@@ -35,6 +36,7 @@ from app.schemas.public import (
 router = APIRouter(prefix="/public", tags=["student"], dependencies=[Depends(limit_public)])
 
 BAD_LINK = "This link does not work. Ask your teacher for a new one."
+QUESTIONS = TypeAdapter(list[SurveyQuestion])
 
 
 def bad_link() -> HTTPException:
@@ -49,24 +51,15 @@ async def shown_checkin(db: AsyncSession, token: str) -> Checkin:
     return checkin
 
 
-@router.get("/survey/{token}", response_model=SurveyOut)
-async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
-    checkin = await shown_checkin(db, token)
+async def survey_questions(db: AsyncSession, checkin_id: int, run_id: int | None) -> list[SurveyQuestion]:
     questions = (
         await db.scalars(
             select(Question)
             .join(CheckinQuestion, CheckinQuestion.question_id == Question.id)
-            .where(CheckinQuestion.checkin_id == checkin.id)
+            .where(CheckinQuestion.checkin_id == checkin_id)
             .order_by(CheckinQuestion.position)
         )
     ).all()
-
-    run_id = await db.scalar(
-        select(ImportRun.id)
-        .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
-        .order_by(ImportRun.id.desc())
-        .limit(1)
-    )
     world: dict[int, dict[int, float]] = {}
     if run_id is not None:
         rows = await db.execute(
@@ -79,20 +72,35 @@ async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
         for question_id, code, share in rows:
             world.setdefault(question_id, {})[code] = share
 
-    return SurveyOut(
-        title=checkin.title,
-        open=checkin.status == "open",
-        questions=[
-            SurveyQuestion(
-                id=q.id,
-                topic=q.topic,
-                text=q.text,
-                options=[{"code": o.code, "label": o.label} for o in q.options],
-                world=world.get(q.id),
-            )
-            for q in questions
-        ],
+    return [
+        SurveyQuestion(
+            id=q.id,
+            topic=q.topic,
+            text=q.text,
+            options=[{"code": o.code, "label": o.label} for o in q.options],
+            world=world.get(q.id),
+        )
+        for q in questions
+    ]
+
+
+@router.get("/survey/{token}", response_model=SurveyOut)
+async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
+    # The link and the open/closed status are always read from the database.
+    checkin = await shown_checkin(db, token)
+    run_id = await db.scalar(
+        select(ImportRun.id)
+        .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
+        .order_by(ImportRun.id.desc())
+        .limit(1)
     )
+    cached = await survey_cache.get(checkin.id, run_id)
+    if cached is not None:
+        questions = QUESTIONS.validate_json(cached)
+    else:
+        questions = await survey_questions(db, checkin.id, run_id)
+        await survey_cache.put(checkin.id, run_id, QUESTIONS.dump_json(questions))
+    return SurveyOut(title=checkin.title, open=checkin.status == "open", questions=questions)
 
 
 @router.post("/survey/{token}/answers", status_code=status.HTTP_202_ACCEPTED)

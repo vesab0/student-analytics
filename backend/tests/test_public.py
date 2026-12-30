@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.models import CheckinTotal, FollowUp, HelpRequest, Submission
+from tests.test_admin import make_user
 from tests.test_teacher import client, make_checkin, make_class, teacher  # noqa: F401
 
 
@@ -126,3 +127,23 @@ async def test_follow_up_answers(client, open_checkin):
         assert await send({phones: "More group work", lateness: ""}) == 204
     assert await send({phones: "One too many"}) == 409
     assert await send({lateness: "Still room here"}) == 204
+
+
+async def test_cached_survey_follows_status_and_question_edits(client, open_checkin):
+    checkin, _, teacher_headers = open_checkin
+    token = checkin["public_token"]
+    first = await survey(client, token)
+    assert await survey(client, token) == first
+
+    r = await client.post(f"/teacher/checkins/{checkin['id']}/close", headers=teacher_headers)
+    assert r.status_code == 200
+    assert await survey(client, token) == {**first, "open": False}
+
+    q = first["questions"][0]
+    _, admin_headers = await make_user(client, "admin")
+    url = f"/admin/questions/{q['id']}"
+    assert (await client.patch(url, json={"text": "New wording"}, headers=admin_headers)).status_code == 200
+    try:
+        assert (await survey(client, token))["questions"][0]["text"] == "New wording"
+    finally:
+        await client.patch(url, json={"text": q["text"]}, headers=admin_headers)

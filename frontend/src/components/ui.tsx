@@ -104,3 +104,13 @@ export function Select({ label, value, options, onChange }: {
     </label>
   )
 }
+
+export function Meter({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
+  return (
+    <div className={muted ? 'meter before' : 'meter'}>
+      <span>{label}</span>
+      <div aria-hidden="true"><i style={{ width: `${value}%` }} /></div>
+      <b>{value}%</b>
+    </div>
+  )
+}

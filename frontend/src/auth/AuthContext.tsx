@@ -21,8 +21,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi
       .me()
       .then(setUser)
-      .catch(() => tokenStore.clear())
+      // An expired session is cleared by the request itself. Other errors, such as a restarting server, keep the login.
+      .catch(() => {})
       .finally(() => setLoading(false))
+  }, [])
+
+  // Logged out in another tab.
+  useEffect(() => {
+    const sync = () => {
+      if (!tokenStore.get()) setUser(null)
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
   }, [])
 
   const login = useCallback(async (c: Credentials) => {

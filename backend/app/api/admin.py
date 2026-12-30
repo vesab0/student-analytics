@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.email import EmailError, send_email
 from app.core.invite_email import invite_email
 from app.core.security import create_invite_token
+from app.db import survey_cache
 from app.db.session import get_db
 from app.models import ImportRun, Question, RejectedRow, User
 from app.schemas.admin import AdminQuestionOut, ImportRunOut, InviteCreate, QuestionPatch, UserPatch
@@ -78,6 +79,7 @@ async def update_question(
     for key, value in body.model_dump(exclude_none=True).items():
         setattr(question, key, value)
     await db.commit()
+    await survey_cache.clear()
     await db.refresh(question, ["options"])
     return question
 

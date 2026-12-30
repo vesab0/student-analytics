@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { deleteClass, listClasses, saveClass } from '../../api/checkins'
 import type { ClassRoom } from '../../api/types'
 import { useApi } from '../../api/useApi'
@@ -57,7 +58,7 @@ export default function Classes() {
               <thead><tr><th>Class</th><th className="num">Students</th><th className="num">Check-ins</th>{!readOnly && <th>Actions</th>}</tr></thead>
               <tbody>{data.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.name}</td><td className="num">{c.size}</td><td className="num">{c.checkins}</td>
+                  <td><Link to={`/?class=${c.id}`}>{c.name}</Link></td><td className="num">{c.size}</td><td className="num">{c.checkins}</td>
                   {!readOnly && <td><div className="row">
                     <EditButton label={`Edit ${c.name}`} onClick={() => setEditing(c)} />
                     <ConfirmButton className="icon delete" label={`Delete ${c.name}`} question={`Delete ${c.name}?`} onConfirm={() => remove(c.id)}>{TRASH}</ConfirmButton>

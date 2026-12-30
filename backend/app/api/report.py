@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analysis import report as calc
 from app.api.teacher import Teacher, not_found, own_checkin
-from app.db import queue_state
+from app.db import queue_state, report_cache
 from app.db.answers import answers_of
 from app.db.session import get_db
 from app.models import (
@@ -19,9 +19,10 @@ from app.models import (
     ImportRun,
     Question,
     RejectedSubmission,
+    Submission,
     User,
 )
-from app.schemas.report import FollowUpIn, FollowUpWording, FollowUpResult, ReportOut, WhatIfIn, WhatIfOut
+from app.schemas.report import FollowUpIn, FollowUpWording, FollowUpResult, Report, ReportOut, WhatIfIn, WhatIfOut
 
 router = APIRouter(prefix="/teacher", tags=["report"])
 
@@ -49,15 +50,16 @@ async def checkin_questions(db: AsyncSession, checkin_id: int) -> dict[int, calc
     }
 
 
-async def benchmarks_for(db: AsyncSession, question_ids: list[int]) -> dict | None:
-    run_id = await db.scalar(
+async def latest_import(db: AsyncSession) -> int | None:
+    return await db.scalar(
         select(ImportRun.id)
         .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
         .order_by(ImportRun.id.desc())
         .limit(1)
     )
-    if run_id is None:
-        return None
+
+
+async def benchmarks_for(db: AsyncSession, run_id: int, question_ids: list[int]) -> dict:
     rows = await db.execute(
         select(Benchmark.population, Question.pisa_code, Benchmark.option_code, Benchmark.share)
         .join(Question, Question.id == Benchmark.question_id)
@@ -78,42 +80,63 @@ async def earlier_checkin(db: AsyncSession, checkin: Checkin) -> Checkin | None:
     )
 
 
+async def answer_count(db: AsyncSession, checkin_id: int) -> int:
+    return await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin_id))
+
+
+async def build_report(db: AsyncSession, checkin: Checkin, before: Checkin | None, run_id: int) -> Report:
+    subs = await answers_of(db, checkin.id)
+    questions = await checkin_questions(db, checkin.id)
+    benchmarks = await benchmarks_for(db, run_id, list(questions))
+    previous = await answers_of(db, before.id) if before else None
+    by_code = {q.code: q for q in questions.values()}
+    asked = calc.model_questions(list(by_code))
+    return Report(
+        results=calc.results(list(questions.values()), subs, benchmarks, previous),
+        risk=calc.risk(asked, subs, by_code),
+        profiles=calc.profiles(asked, subs),
+        previous_title=before.title if before else None,
+    )
+
+
 @router.get("/checkins/{checkin_id}/report", response_model=ReportOut)
 async def get_report(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
     checkin, _ = await own_checkin(db, teacher, checkin_id)
-    subs = await answers_of(db, checkin.id)
+    received = await answer_count(db, checkin.id)
     rejected = await db.scalars(
         select(RejectedSubmission.reason)
         .where(RejectedSubmission.checkin_id == checkin.id)
         .order_by(RejectedSubmission.id)
     )
+    # The queue state changes on its own, so only the report itself is cached.
     state = {
-        "received": len(subs),
+        "received": received,
         "waiting": len(await queue_state.pending(checkin.id)),
         "rejected": rejected.all(),
         "consumer_running": await queue_state.consumer_running(),
     }
-    if len(subs) < calc.MIN_ANSWERS:
+    if received < calc.MIN_ANSWERS:
         return ReportOut(**state, report=None)
 
-    questions = await checkin_questions(db, checkin.id)
-    benchmarks = await benchmarks_for(db, list(questions))
-    if benchmarks is None:
+    run_id = await latest_import(db)
+    if run_id is None:
         return ReportOut(**state, report=None, unavailable=NO_BENCHMARKS)
 
     before = await earlier_checkin(db, checkin)
-    previous = await answers_of(db, before.id) if before else None
-    by_code = {q.code: q for q in questions.values()}
-    asked = calc.model_questions(list(by_code))
-    return ReportOut(
-        **state,
-        report={
-            "results": calc.results(list(questions.values()), subs, benchmarks, previous),
-            "risk": calc.risk(asked, subs, by_code),
-            "profiles": calc.profiles(asked, subs),
-            "previous_title": before.title if before else None,
-        },
+    name = report_cache.key(
+        checkin.id,
+        received,
+        before.id if before else None,
+        await answer_count(db, before.id) if before else 0,
+        run_id,
     )
+    cached = await report_cache.get(name)
+    if cached is not None:
+        report = Report.model_validate_json(cached)
+    else:
+        report = await build_report(db, checkin, before, run_id)
+        await report_cache.put(name, report.model_dump_json())
+    return ReportOut(**state, report=report)
 
 
 @router.post("/checkins/{checkin_id}/what-if", response_model=WhatIfOut)

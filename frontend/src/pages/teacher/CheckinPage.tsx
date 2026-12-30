@@ -8,11 +8,12 @@ import { useShareOrigin } from '../../api/useShareOrigin'
 import { CompareLegend, CompareList } from '../../components/CompareList'
 import FollowUps from '../../components/FollowUps'
 import QrCode from '../../components/QrCode'
+import TypesChart from '../../components/TypesChart'
 import { PlanForm, PlanList, type PlanTopic } from '../../components/PlanList'
-import { Card, ConfirmButton, Modal, PageHead, Source, Stat, Status, Tag } from '../../components/ui'
+import { Card, ConfirmButton, Meter, Modal, PageHead, Source, Stat, Status, Tag } from '../../components/ui'
 import WhatIf, { type Goal } from '../../components/WhatIf'
 import { META, pisa } from '../../demo/pisa'
-import { pct, plural } from '../../format'
+import { plural } from '../../format'
 import { useReadOnly } from '../../auth/ViewContext'
 import { PENCIL, TRASH } from '../../components/icons'
 
@@ -61,7 +62,7 @@ function Sections({ data }: { data: CheckinDetail }) {
   const tabs: [Section, string][] = [
     ['answers', `Answers (${data.received} of ${classroom.size})`],
     ['results', 'Results'],
-    ...(report ? [['maths', 'Maths and profiles'], ['plan', 'Action plan'], ['ask', 'Ask the class']] as [Section, string][] : []),
+    ...(report ? [['maths', 'Student profiles'], ['plan', 'Action plan'], ['ask', 'Ask the class']] as [Section, string][] : []),
   ]
   const tab = tabs.some(([key]) => key === chosen) ? chosen : 'results'
   return (
@@ -95,7 +96,7 @@ function Sections({ data }: { data: CheckinDetail }) {
       </div>
       {report && (
         <>
-          <div className="panel" hidden={tab !== 'maths'}><MathsView data={data} report={report} /></div>
+          <div className="panel" hidden={tab !== 'maths'}><ProfilesView data={data} report={report} /></div>
           <div className="panel" hidden={tab !== 'plan'}>
             <WhatIf id={checkin.id} report={report} received={data.received} onGoal={setGoal} />
             <Plans id={checkin.id} codes={report.results.map((r) => r.code)} goal={goal} onClose={() => setGoal(undefined)} />
@@ -177,37 +178,28 @@ function ReportView({ data, report }: { data: CheckinDetail; report: Report }) {
   )
 }
 
-function MathsView({ data, report }: { data: CheckinDetail; report: Report }) {
-  const replayed = data.sources.includes('replay')
+function ProfilesView({ data, report }: { data: CheckinDetail; report: Report }) {
+  const onTrack = (below: number) => Math.round(100 - below)
   return (
-    <div className="grid-2">
-      <Card title="Estimated maths level">
+    <>
+      <Card title="Types of students in your class">
+        {!report.profiles ? <p className="muted">Needs at least 10 questions from the ready-made set.</p> : <TypesChart profiles={report.profiles} answered={data.received} />}
+      </Card>
+      <Card title="Students likely on track">
         {!report.risk ? <p className="muted">Needs at least 10 questions from the ready-made set.</p> : (
           <>
-            <p className="headline">About {Math.round(report.risk.share / 10)} in 10 are likely below the basic level</p>
-            <p>The world average is {Math.round(pisa.maths.world.below / 10)} in 10. In Kosovo it is {pct(pisa.maths.kosovo.below)} of students.</p>
-            {report.risk.drivers.length > 0 && <p>Topics whose answers raise the estimate most: {report.risk.drivers.join(', ')}.</p>}
-            {replayed && <p>The replayed students also took the PISA maths test: {pct(pisa.maths.replay)} were really below the basic level.</p>}
+            <Meter label="Your class" value={onTrack(report.risk.share)} />
+            <Meter label="Kosovo" value={onTrack(pisa.maths.kosovo.below)} muted />
+            <Meter label="World average" value={onTrack(pisa.maths.world.below)} muted />
+            {report.risk.drivers.length > 0 && <p>Holding your class back most: <strong>{report.risk.drivers.join(', ')}</strong></p>}
+            {data.sources.includes('replay') && <p>The replayed students also took the PISA maths test: {onTrack(pisa.maths.replay)}% were really on track.</p>}
             <p className="muted small">
-              A rough estimate for the whole class, never for one student. Much of it comes from Kosovo’s overall level, not from this class. These are links, not proven causes.
+              On track means at or above the basic level. This is a rough estimate for the whole class, never for one student. Much of it comes from Kosovo’s overall level, and these are links, not proven causes.
             </p>
           </>
         )}
       </Card>
-      <Card title="Student profiles">
-        {!report.profiles ? <p className="muted">Needs at least 10 questions from the ready-made set.</p> : (
-          <>
-            <div className="scroll"><table>
-              <thead><tr><th>Profile</th><th className="num">Class</th><th className="num">World</th></tr></thead>
-              <tbody>{report.profiles.map((p) => (
-                <tr key={p.name}><td>{p.name}<div className="muted small">{p.text}</div></td><td className="num">{pct(p.share)}</td><td className="num">{pct(p.world)}</td></tr>
-              ))}</tbody>
-            </table></div>
-            <p className="muted small">Groups found in the PISA answers. We chose the names.</p>
-          </>
-        )}
-      </Card>
-    </div>
+    </>
   )
 }
 

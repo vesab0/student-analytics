@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { whatIf } from '../api/checkins'
 import type { FocusKey, Report } from '../api/types'
 import { FOCUS, META } from '../demo/pisa'
-import { Card } from './ui'
+import { Card, Meter } from './ui'
 import { useReadOnly } from '../auth/ViewContext'
 
 export interface Goal { question: string; goal: number }
@@ -78,15 +78,5 @@ export default function WhatIf({ id, report, received, onGoal }: { id: number; r
         </p>
       </details>
     </Card>
-  )
-}
-
-function Meter({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
-  return (
-    <div className={muted ? 'meter before' : 'meter'}>
-      <span>{label}</span>
-      <div aria-hidden="true"><i style={{ width: `${value}%` }} /></div>
-      <b>{value}%</b>
-    </div>
   )
 }

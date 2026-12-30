@@ -152,3 +152,15 @@ async def test_reports_are_private_to_their_teacher(client, teacher):  # noqa: F
     for path in ("report", "follow-ups"):
         assert (await client.get(f"{base}/{path}", headers=other)).status_code == 404
     assert (await client.post(f"{base}/what-if", json={"targets": {}}, headers=other)).status_code == 404
+
+
+async def test_cached_report_updates_with_new_answers(client, teacher, benchmarks):  # noqa: F811
+    room = await make_class(client, teacher)
+    checkin = await open_checkin(client, teacher, room["id"])
+    await answer(client, checkin, 5)
+    first = await get_report(client, teacher, checkin)
+    assert await get_report(client, teacher, checkin) == first
+
+    await answer(client, checkin, 1, last_option=True)
+    later = await get_report(client, teacher, checkin)
+    assert later["received"] == 6 and later["report"]["results"][0]["answered"] == 6

@@ -55,28 +55,43 @@ async def own_checkin(db: AsyncSession, teacher: User, checkin_id: int) -> tuple
     return row[0], row[1]
 
 
-async def checkin_out(db: AsyncSession, checkin: Checkin, room: Classroom) -> CheckinOut:
-    question_ids = (
-        await db.scalars(
-            select(CheckinQuestion.question_id)
-            .where(CheckinQuestion.checkin_id == checkin.id)
-            .order_by(CheckinQuestion.position)
-        )
-    ).all()
-    received = await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin.id))
-    return CheckinOut(
-        id=checkin.id,
-        class_id=checkin.class_id,
-        class_name=room.name,
-        title=checkin.title,
-        status=checkin.status,
-        public_token=checkin.public_token,
-        created_at=checkin.created_at,
-        opened_at=checkin.opened_at,
-        closed_at=checkin.closed_at,
-        question_ids=list(question_ids),
-        received=received or 0,
+async def checkins_out(db: AsyncSession, rows: list[tuple[Checkin, Classroom]]) -> list[CheckinOut]:
+    # Two queries for the whole list, however long it is. The list is polled often.
+    ids = [checkin.id for checkin, _ in rows]
+    question_ids: dict[int, list[int]] = {i: [] for i in ids}
+    asked = await db.execute(
+        select(CheckinQuestion.checkin_id, CheckinQuestion.question_id)
+        .where(CheckinQuestion.checkin_id.in_(ids))
+        .order_by(CheckinQuestion.checkin_id, CheckinQuestion.position)
     )
+    for checkin_id, question_id in asked:
+        question_ids[checkin_id].append(question_id)
+    counted = await db.execute(
+        select(Submission.checkin_id, func.count())
+        .where(Submission.checkin_id.in_(ids))
+        .group_by(Submission.checkin_id)
+    )
+    received = dict(counted.tuples().all())
+    return [
+        CheckinOut(
+            id=checkin.id,
+            class_id=checkin.class_id,
+            class_name=room.name,
+            title=checkin.title,
+            status=checkin.status,
+            public_token=checkin.public_token,
+            created_at=checkin.created_at,
+            opened_at=checkin.opened_at,
+            closed_at=checkin.closed_at,
+            question_ids=question_ids[checkin.id],
+            received=received.get(checkin.id, 0),
+        )
+        for checkin, room in rows
+    ]
+
+
+async def checkin_out(db: AsyncSession, checkin: Checkin, room: Classroom) -> CheckinOut:
+    return (await checkins_out(db, [(checkin, room)]))[0]
 
 
 async def check_questions(db: AsyncSession, ids: list[int]) -> None:
@@ -154,7 +169,7 @@ async def list_checkins(db: AsyncSession = Depends(get_db), teacher: User = Teac
             .order_by(Checkin.id.desc())
         )
     ).all()
-    return [await checkin_out(db, c, r) for c, r in rows]
+    return await checkins_out(db, rows)
 
 
 @router.post("/checkins", response_model=CheckinOut, status_code=status.HTTP_201_CREATED)

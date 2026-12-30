@@ -156,3 +156,11 @@ async def test_help_requests(client, teacher):
     assert r.status_code == 422
     assert (await client.delete(f"/teacher/help/{request_id}", headers=teacher)).status_code == 204
     assert (await client.delete(f"/teacher/classes/{room['id']}", headers=teacher)).status_code == 204
+
+
+async def test_checkin_list_keeps_each_checkins_questions(client, teacher):
+    room = await make_class(client, teacher)
+    first = await make_checkin(client, teacher, room["id"], 10)
+    second = await make_checkin(client, teacher, room["id"], 12)
+    listed = (await client.get("/teacher/checkins", headers=teacher)).json()
+    assert listed == [second, first]

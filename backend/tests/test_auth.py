@@ -76,6 +76,27 @@ async def test_logout_revokes_token(client):
     assert (await client.get("/auth/me", headers=h)).status_code == 401
 
 
+async def test_refresh_until_logout(client):
+    email, _ = await register_and_login(client)
+    r = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert "HttpOnly" in r.headers["set-cookie"]
+    cookie = {"Cookie": f"refresh_token={r.cookies['refresh_token']}"}
+
+    r = await client.post("/auth/refresh", headers=cookie)
+    assert r.status_code == 200
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert (await client.get("/auth/me", headers=h)).json()["email"] == email
+
+    assert (await client.post("/auth/logout", headers={**h, **cookie})).status_code == 204
+    assert (await client.post("/auth/refresh", headers=cookie)).status_code == 401
+
+
+async def test_refresh_without_a_valid_cookie_401(client):
+    assert (await client.post("/auth/refresh")).status_code == 401
+    r = await client.post("/auth/refresh", headers={"Cookie": "refresh_token=garbage"})
+    assert r.status_code == 401
+
+
 async def test_teacher_cannot_list_users_403(client):
     _, token = await register_and_login(client)
     r = await client.get("/auth/users", headers={"Authorization": f"Bearer {token}"})

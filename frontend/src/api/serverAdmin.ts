@@ -1,4 +1,4 @@
-import { ApiError, request, tokenStore } from './client'
+import { ApiError, refreshSession, request, tokenStore } from './client'
 import type { ImportRun, Question, User } from './types'
 
 export const listUsers = () => request<User[]>('/admin/users')
@@ -60,7 +60,9 @@ export async function listImportRuns(): Promise<ImportRun[]> {
 export const startTestImport = () => request<void>('/admin/imports/test', { method: 'POST' })
 
 // XMLHttpRequest, because fetch cannot report how much has been uploaded.
-export function uploadImport(file: File, onProgress: (percent: number) => void) {
+export async function uploadImport(file: File, onProgress: (percent: number) => void) {
+  // XMLHttpRequest skips the retry in request(), so start with a fresh token.
+  await refreshSession()
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/admin/imports?filename=${encodeURIComponent(file.name)}`)

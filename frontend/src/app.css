@@ -1,14 +1,14 @@
 :root {
   color-scheme: light;
   --surface: #ffffff; --page: #f9f9f9; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.12); --series-1: #257de0; --series-2: #f47230; --link: #1b64be;
+  --border: rgba(11, 11, 11, 0.12); --series-1: #257de0; --series-2: #f47230; --series-3: #6a4ce2; --series-4: #00b894; --link: #1b64be;
   --critical: #dc3c3d; --warning: #fbb315; --good: #0aac23; --button: #1b64be; --wash: #eef5fd;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --surface: #191919; --page: #0b0b0b; --ink: #efefef; --ink-2: #a6a6a6; --grid: #303030; --axis: #474747;
-    --border: rgba(255, 255, 255, 0.14); --series-1: #338ced; --series-2: #e76624; --link: #84b9f3;
+    --border: rgba(255, 255, 255, 0.14); --series-1: #338ced; --series-2: #e76624; --series-3: #9887ef; --series-4: #00a888; --link: #84b9f3;
     --button: #1b64be; --wash: #16273b;
   }
 }
@@ -145,6 +145,18 @@ button.icon { display: inline-flex; padding: 7px; }
 .track .world { position: absolute; top: 2px; height: 19px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 .compare details { grid-column: 1 / -1; }
 .compare details table { max-width: 620px; }
+.types { display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: center; }
+.donut { position: relative; width: 220px; aspect-ratio: 1; }
+.donut svg { display: block; width: 100%; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 16; transition: opacity 0.15s; }
+.donut > div { position: absolute; inset: 22%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; line-height: 1.3; pointer-events: none; }
+.donut > div b { font-size: 30px; }
+.donut > div span { font-size: 13px; color: var(--ink-2); }
+.types .dim { opacity: 0.35; }
+.types ul { flex: 1 1 280px; list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.types li { display: grid; grid-template-columns: 14px 64px minmax(0, 1fr); gap: 12px; align-items: start; }
+.types li i { width: 14px; height: 14px; margin-top: 8px; border-radius: 3px; }
+.types li b { font-size: 22px; line-height: 1.35; text-align: right; font-variant-numeric: tabular-nums; }
 
 .plain { display: grid; gap: 12px; max-width: 760px; min-width: 0; }
 .plain h2 { margin: 0; }

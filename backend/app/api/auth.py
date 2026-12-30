@@ -1,7 +1,9 @@
+import hashlib
+import secrets
 import time
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +20,27 @@ from app.schemas.user import InviteAccept, LoginRequest, Token, UserOut
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _DUMMY_HASH = hash_password("dummy-password-for-timing")
+
+REFRESH_COOKIE = "refresh_token"
+# The path the browser sees: the web server serves this API under /api.
+_COOKIE = {"path": "/api/auth", "httponly": True, "samesite": "strict", "secure": settings.app_url.startswith("https")}
+
+
+def _refresh_key(token: str) -> str:
+    return f"refresh:{hashlib.sha256(token.encode()).hexdigest()}"
+
+
+def _refresh_ttl() -> int:
+    return settings.refresh_token_expire_days * 24 * 3600
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(REFRESH_COOKIE, token, max_age=_refresh_ttl(), **_COOKIE)
+
+
+def _access_token(user: User) -> Token:
+    token, _, ttl = create_access_token(user.id, user.role)
+    return Token(access_token=token, expires_in=ttl)
 
 
 @router.post("/invite/accept", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -40,6 +63,7 @@ async def accept_invite(body: InviteAccept, db: AsyncSession = Depends(get_db)):
 async def login(
     body: LoginRequest,
     request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     redis: Redis = Depends(get_redis),
 ):
@@ -65,14 +89,40 @@ async def login(
         )
 
     await redis.delete(fail_key)
-    token, _, ttl = create_access_token(user.id, user.role)
-    return Token(access_token=token, expires_in=ttl)
+    refresh_token = secrets.token_urlsafe(32)
+    await redis.set(_refresh_key(refresh_token), user.id, ex=_refresh_ttl())
+    _set_refresh_cookie(response, refresh_token)
+    return _access_token(user)
+
+
+@router.post("/refresh", response_model=Token)
+async def refresh(
+    response: Response,
+    refresh_token: str | None = Cookie(None),
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+):
+    # Each use restarts the countdown. The token is not replaced, so two tabs refreshing at once both succeed.
+    user_id = await redis.getex(_refresh_key(refresh_token), ex=_refresh_ttl()) if refresh_token else None
+    user = await db.get(User, int(user_id)) if user_id else None
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has ended, log in again")
+    _set_refresh_cookie(response, refresh_token)
+    return _access_token(user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(payload: dict = Depends(get_token_payload), redis: Redis = Depends(get_redis)):
+async def logout(
+    response: Response,
+    refresh_token: str | None = Cookie(None),
+    payload: dict = Depends(get_token_payload),
+    redis: Redis = Depends(get_redis),
+):
     remaining = max(int(payload["exp"] - time.time()), 1)
     await redis.set(f"denylist:{payload['jti']}", "1", ex=remaining)
+    if refresh_token:
+        await redis.delete(_refresh_key(refresh_token))
+    response.delete_cookie(REFRESH_COOKIE, **_COOKIE)
 
 
 @router.get("/me", response_model=UserOut)
