@@ -214,7 +214,7 @@ async def update_checkin(
 async def _move(db: AsyncSession, teacher: User, checkin_id: int, before: str, after: str) -> CheckinOut:
     checkin, room = await own_checkin(db, teacher, checkin_id)
     if checkin.status != before:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"This check-in is {checkin.status}, not {before}")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"This check-in is already {checkin.status}")
     now = datetime.now(timezone.utc)
     checkin.status = after
     if after == "open":

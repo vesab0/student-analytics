@@ -36,6 +36,7 @@ from app.schemas.public import (
 router = APIRouter(prefix="/public", tags=["student"], dependencies=[Depends(limit_public)])
 
 BAD_LINK = "This link does not work. Ask your teacher for a new one."
+CHANGED = "Something went wrong with your answers. Reload the page and try again."
 QUESTIONS = TypeAdapter(list[SurveyQuestion])
 
 
@@ -112,7 +113,7 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
     existing = await db.get(Submission, body.id)
     if existing is not None:
         if existing.checkin_id != checkin.id:
-            raise HTTPException(status.HTTP_409_CONFLICT, "This answer ID is already used")
+            raise HTTPException(status.HTTP_409_CONFLICT, CHANGED)
         return Response(status_code=status.HTTP_202_ACCEPTED)
 
     asked = set(
@@ -120,7 +121,7 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
     )
     for question_id in body.answers:
         if question_id not in asked:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Question {question_id} is not in this check-in")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, CHANGED)
     valid = set(
         (
             await db.execute(
@@ -133,14 +134,14 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
     for question_id, code in body.answers.items():
         if (question_id, code) not in valid:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, f"Answer {code} does not exist for question {question_id}"
+                status.HTTP_422_UNPROCESSABLE_ENTITY, CHANGED
             )
 
     size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
     saved = await db.scalars(select(Submission.id).where(Submission.checkin_id == checkin.id))
     taken = {str(i) for i in saved} | await queue_state.pending(checkin.id)
     if len(taken - {str(body.id)}) >= size:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"The class already has {size} answers")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Everyone in this class has already answered")
 
     message = AnswerMessage(
         submission_id=body.id,

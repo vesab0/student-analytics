@@ -55,7 +55,7 @@ async def accept_invite(body: InviteAccept, db: AsyncSession = Depends(get_db)):
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
     return user
 
 
@@ -73,7 +73,7 @@ async def login(
 
     attempts = int(await redis.get(fail_key) or 0)
     if attempts >= settings.login_max_attempts:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts, try later")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Wait a few minutes and try again.")
 
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     ok = verify_password(body.password, user.hashed_password if user else _DUMMY_HASH)

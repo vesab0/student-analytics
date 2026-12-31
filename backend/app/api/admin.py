@@ -50,9 +50,9 @@ async def update_user(user_id: int, body: UserPatch, db: AsyncSession = Depends(
 async def invite_user(body: InviteCreate, db: AsyncSession = Depends(get_db), _: User = Admin):
     email = body.email.lower()
     if await db.scalar(select(User.id).where(User.email == email)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
     if not (settings.brevo_smtp_login and settings.brevo_api_key and settings.email_from):
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Email is not set up on the server")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Invite emails are not set up on the server yet")
     await db.commit()  # do not hold a transaction open while the email is sent
     # The token is after "#", so it is never sent to a web server and stays out of access logs.
     link = f"{settings.app_url.rstrip('/')}/signup#{create_invite_token(email, body.role)}"
@@ -61,7 +61,7 @@ async def invite_user(body: InviteCreate, db: AsyncSession = Depends(get_db), _:
         await send_email(email, "You're invited to Class Check-in", text, html)
     except EmailError as error:
         logger.error("Invite email was not sent: %s", error)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The email could not be sent")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The invite email could not be sent. Try again later.")
 
 
 @router.get("/questions", response_model=list[AdminQuestionOut])

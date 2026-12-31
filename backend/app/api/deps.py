@@ -13,7 +13,7 @@ bearer = HTTPBearer(auto_error=False)
 
 _UNAUTHORIZED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
-    detail="Invalid or missing credentials",
+    detail="Please log in again",
     headers={"WWW-Authenticate": "Bearer"},
 )
 
@@ -50,7 +50,7 @@ async def get_current_user(
 def require_role(*roles: str):
     async def checker(user: User = Depends(get_current_user)) -> User:
         if user.role not in roles:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient privileges")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this")
         return user
 
     return checker

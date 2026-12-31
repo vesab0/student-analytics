@@ -1,4 +1,4 @@
-import { ApiError, refreshSession, request, tokenStore } from './client'
+import { ApiError, fallbackMessage, refreshSession, request, tokenStore } from './client'
 import type { ImportRun, Question, User } from './types'
 
 export const listUsers = () => request<User[]>('/admin/users')
@@ -69,7 +69,7 @@ export async function uploadImport(file: File, onProgress: (percent: number) => 
     xhr.setRequestHeader('Authorization', `Bearer ${tokenStore.get()}`)
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((100 * e.loaded) / e.total))
-    xhr.onerror = () => reject(new Error('The upload was interrupted'))
+    xhr.onerror = () => reject(new Error('The upload was interrupted. Check your internet connection and try again.'))
     xhr.onload = () => {
       if (xhr.status === 202) return resolve()
       let detail: unknown
@@ -78,7 +78,7 @@ export async function uploadImport(file: File, onProgress: (percent: number) => 
       } catch {
         detail = undefined
       }
-      reject(new ApiError(xhr.status, typeof detail === 'string' ? detail : `Upload failed (${xhr.status})`))
+      reject(new ApiError(xhr.status, typeof detail === 'string' ? detail : fallbackMessage(xhr.status)))
     }
     xhr.send(file)
   })

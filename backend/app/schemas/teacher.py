@@ -4,19 +4,38 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-def _strip(value: str) -> str:
-    value = value.strip()
-    if not value:
-        raise ValueError("must not be empty")
-    return value
+def _text(empty: str, limit: int, too_long: str):
+    def check(value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError(empty)
+        if len(value) > limit:
+            raise ValueError(too_long)
+        return value
+
+    return check
 
 
 class ClassIn(BaseModel):
-    name: str = Field(max_length=100)
-    grade: int | None = Field(default=None, ge=1, le=12)
-    size: int = Field(ge=5, le=60, description="Results need at least 5 answers")
+    name: str
+    grade: int | None = None
+    size: int = Field(description="Results need at least 5 answers")
 
-    _name = field_validator("name")(_strip)
+    _name = field_validator("name")(_text("Give the class a name", 100, "Keep the class name under 100 characters"))
+
+    @field_validator("grade")
+    @classmethod
+    def _grade(cls, value: int | None) -> int | None:
+        if value is not None and not 1 <= value <= 12:
+            raise ValueError("The grade must be between 1 and 12")
+        return value
+
+    @field_validator("size")
+    @classmethod
+    def _size(cls, value: int) -> int:
+        if not 5 <= value <= 60:
+            raise ValueError("Class size must be between 5 and 60. Results need at least 5 answers.")
+        return value
 
 
 class ClassOut(BaseModel):
@@ -49,17 +68,19 @@ class QuestionOut(BaseModel):
 
 
 class CheckinIn(BaseModel):
-    title: str = Field(max_length=200)
+    title: str
     class_id: int
-    question_ids: list[int] = Field(min_length=10, max_length=12)
+    question_ids: list[int]
 
-    _title = field_validator("title")(_strip)
+    _title = field_validator("title")(_text("Give the check-in a title", 200, "Keep the title under 200 characters"))
 
     @field_validator("question_ids")
     @classmethod
-    def _unique(cls, ids: list[int]) -> list[int]:
+    def _questions(cls, ids: list[int]) -> list[int]:
+        if not 10 <= len(ids) <= 12:
+            raise ValueError("Choose 10 to 12 questions")
         if len(set(ids)) != len(ids):
-            raise ValueError("questions must be different")
+            raise ValueError("Choose each question only once")
         return ids
 
 
@@ -78,12 +99,26 @@ class CheckinOut(BaseModel):
 
 
 class PlanIn(BaseModel):
-    text: str = Field(max_length=1000)
+    text: str
     question_id: int | None = None
-    goal: int | None = Field(default=None, ge=0, le=100)
+    goal: int | None = None
     due_date: date
 
-    _text = field_validator("text")(_strip)
+    _plan = field_validator("text")(_text("Write what you will do", 1000, "Keep the plan under 1000 characters"))
+
+    @field_validator("goal")
+    @classmethod
+    def _goal(cls, value: int | None) -> int | None:
+        if value is not None and not 0 <= value <= 100:
+            raise ValueError("The goal must be a whole number from 0 to 100")
+        return value
+
+    @field_validator("due_date", mode="before")
+    @classmethod
+    def _due_date(cls, value: object) -> object:
+        if not value:
+            raise ValueError("Choose a date")
+        return value
 
 
 class LatestResult(BaseModel):
