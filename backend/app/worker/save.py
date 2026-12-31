@@ -1,21 +1,14 @@
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import queue_state
-from app.models import (
-    Checkin,
-    CheckinQuestion,
-    CheckinTotal,
-    Classroom,
-    QuestionOption,
-    RejectedSubmission,
-    Submission,
-    SubmissionAnswer,
-)
+from app.db.answers import answer_count, class_size, invalid_answer
+from app.models import Checkin, RejectedSubmission, Submission, SubmissionAnswer
 from app.schemas.answers import AnswerMessage
 
 
@@ -28,18 +21,29 @@ async def handle(db: AsyncSession, raw: bytes) -> str | None:
         await db.commit()
         return reason
 
+    try:
+        reason = await _check_and_save(db, message)
+        await db.commit()
+    except (IntegrityError, DataError):
+        await db.rollback()
+        reason = "The answers could not be saved"
+        checkin_id = await db.scalar(select(Checkin.id).where(Checkin.id == message.checkin_id))
+        await _reject(db, checkin_id, message, reason)
+        await db.commit()
+    await queue_state.remove_pending(message.checkin_id, str(message.submission_id))
+    return reason
+
+
+async def _check_and_save(db: AsyncSession, message: AnswerMessage) -> str | None:
     checkin = await db.scalar(select(Checkin).where(Checkin.id == message.checkin_id).with_for_update())
     existing = await db.get(Submission, message.submission_id)
     if existing and (existing.checkin_id, existing.received_at) == (message.checkin_id, message.received_at):
-        reason = None
+        return None
+    reason = await _problem(db, checkin, existing, message)
+    if reason:
+        await _reject(db, checkin.id if checkin else None, message, reason)
     else:
-        reason = await _problem(db, checkin, existing, message)
-        if reason:
-            await _reject(db, checkin, message, reason)
-        else:
-            await _save(db, message)
-    await db.commit()
-    await queue_state.remove_pending(message.checkin_id, str(message.submission_id))
+        await _save(db, message)
     return reason
 
 
@@ -54,26 +58,11 @@ async def _problem(
         return "The check-in is not open"
     if checkin.closed_at is not None and message.received_at > checkin.closed_at:
         return "The check-in was already closed"
-
-    asked = set(
-        await db.scalars(select(CheckinQuestion.question_id).where(CheckinQuestion.checkin_id == checkin.id))
-    )
-    for question_id in message.answers:
-        if question_id not in asked:
-            return f"Question {question_id} is not in this check-in"
-    rows = await db.execute(
-        select(QuestionOption.question_id, QuestionOption.code).where(
-            QuestionOption.question_id.in_(list(message.answers))
-        )
-    )
-    valid = set(rows.tuples())
-    for question_id, code in message.answers.items():
-        if (question_id, code) not in valid:
-            return f"Answer {code} does not exist for question {question_id}"
-
-    size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
-    received = await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin.id))
-    if received >= size:
+    invalid = await invalid_answer(db, checkin.id, message.answers)
+    if invalid:
+        return invalid
+    size = await class_size(db, checkin.class_id)
+    if await answer_count(db, checkin.id) >= size:
         return f"The class already has {size} answers"
     return None
 
@@ -92,31 +81,13 @@ async def _save(db: AsyncSession, message: AnswerMessage) -> None:
         SubmissionAnswer(submission_id=message.submission_id, question_id=q, option_code=c)
         for q, c in message.answers.items()
     )
-    totals = insert(CheckinTotal).values(
-        [
-            {
-                "checkin_id": message.checkin_id,
-                "question_id": question_id,
-                "option_code": code,
-                "source": message.source,
-                "count": 1,
-            }
-            for question_id, code in message.answers.items()
-        ]
-    )
-    await db.execute(
-        totals.on_conflict_do_update(
-            index_elements=["checkin_id", "question_id", "option_code", "source"],
-            set_={"count": CheckinTotal.count + 1},
-        )
-    )
 
 
-async def _reject(db: AsyncSession, checkin: Checkin | None, message: AnswerMessage | None, reason: str) -> None:
+async def _reject(db: AsyncSession, checkin_id: int | None, message: AnswerMessage | None, reason: str) -> None:
     await db.execute(
         insert(RejectedSubmission)
         .values(
-            checkin_id=checkin.id if checkin else None,
+            checkin_id=checkin_id,
             submission_id=message.submission_id if message else None,
             received_at=message.received_at if message else None,
             reason=reason,

@@ -73,7 +73,8 @@ async def test_file_that_is_not_the_real_one_fails_and_changes_nothing(spark, co
     before = conn.execute("SELECT count(*) FROM pisa_students").fetchone()
     with pytest.raises(RuntimeError, match="published"):
         run_import(spark, test_file, "pytest wrong file")
-    assert conn.execute("SELECT status FROM import_runs WHERE label = 'pytest wrong file'").fetchone() == ("failed",)
+    status, error = conn.execute("SELECT status, error FROM import_runs WHERE label = 'pytest wrong file'").fetchone()
+    assert status == "failed" and "published" in error
     assert conn.execute("SELECT count(*) FROM pisa_students").fetchone() == before
     assert conn.execute("SELECT count(*) FROM benchmarks b JOIN import_runs r ON r.id = b.import_run_id WHERE r.label = 'pytest wrong file'").fetchone() == (0,)
 

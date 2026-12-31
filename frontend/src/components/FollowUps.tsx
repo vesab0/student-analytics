@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { addMadeUpFollowUpAnswers, askFollowUp, closeFollowUp, deleteFollowUp, listFollowUps, updateFollowUp } from '../api/checkins'
 import type { FocusKey, Report, Wording } from '../api/types'
 import { DEMO } from '../api/mode'
+import { useAction } from '../api/useAction'
 import { useApi } from '../api/useApi'
 import { useShareOrigin } from '../api/useShareOrigin'
 import { FOCUS } from '../demo/pisa'
 import { plural } from '../format'
-import QrCode from './QrCode'
-import { ConfirmButton, EditButton, Modal, Source, Tag } from './ui'
+import ShareLink from './ShareLink'
+import { DeleteButton, EditButton, ErrorMessage, Form, Modal, Source, Tag } from './ui'
 import { useReadOnly } from '../auth/ViewContext'
 import { TRASH } from './icons'
 
@@ -38,15 +39,12 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
   const { data, reload } = useApi(() => listFollowUps(id), `followups:${id}`, DEMO ? 1000 : 3000)
   const readOnly = useReadOnly()
   const origin = useShareOrigin()
-  const [failed, setFailed] = useState('')
-  // What the teacher has changed before sending: reworded or removed suggestions, and their own questions.
+  const { error, run } = useAction(reload)
   const [edited, setEdited] = useState<Record<string, Question>>({})
   const [removed, setRemoved] = useState<string[]>([])
   const [own, setOwn] = useState<Question[]>([])
   const [editing, setEditing] = useState<{ id: number; wording: Wording; locked: boolean } | null>(null)
-  const [refused, setRefused] = useState('')
   const [adding, setAdding] = useState<Wording | null>(null)
-  const run = (action: Promise<void>) => void action.then(() => { setFailed(''); reload() }, (e: Error) => { setFailed(e.message); reload() })
 
   const topics = (Object.keys(FOCUS) as FocusKey[]).filter((f) => report.results.some((r) => r.code === FOCUS[f].main) && !data?.some((d) => d.followUp.focus === f))
   const drafts: Question[] = [
@@ -68,7 +66,6 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
       if (!q.focus) setOwn((all) => all.filter((o) => o.key !== q.key))
     }
   }
-  const save = () => updateFollowUp(editing!.id, editing!.wording).then(() => { setEditing(null); reload() }, (e: Error) => setRefused(e.message))
 
   const open = data?.filter((d) => d.followUp.status === 'open') ?? []
   const url = open.length ? `${origin}/f/${open[0].followUp.token}` : ''
@@ -79,15 +76,12 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
         <h2>Ask the class what would help</h2>
         <p className="muted small">{readOnly ? 'Anonymous questions the teacher can send after a check-in.' : 'Anonymous. All questions share one page.'}</p>
       </div>
-      {failed && <p role="alert" className="error">{failed}</p>}
+      <ErrorMessage text={error} />
       {!readOnly && url && (
         <div className="stack">
-          <div className="row">
-            <input className="link-box" aria-label="Follow-up link" readOnly value={url} onFocus={(e) => e.target.select()} />
-            <a className="button" href={url} target="_blank" rel="noreferrer">Answer as a student</a>
+          <ShareLink url={url} label="Follow-up link">
             <button onClick={() => run(close())}>Stop collecting</button>
-          </div>
-          <QrCode url={url} title="QR code of the follow-up link" />
+          </ShareLink>
         </div>
       )}
       {data && data.length > 0 && (
@@ -104,11 +98,11 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
                 {madeUp && <Source kind="sample" />}
                 {!readOnly && <>
                   {DEMO && followUp.status === 'open' && !madeUp && <button className="quiet" onClick={() => run(addMadeUpFollowUpAnswers(followUp.id))}>Demo: add 12 made-up answers</button>}
-                  <EditButton label="Edit question" onClick={() => { setRefused(''); setEditing({ id: followUp.id, wording: followUp, locked: answered > 0 }) }} />
+                  <EditButton label="Edit question" onClick={() => setEditing({ id: followUp.id, wording: followUp, locked: answered > 0 })} />
                 </>}
               </div>
               {results && <ul className="quotes">{results.map((text, i) => <li key={i}>{text}</li>)}</ul>}
-              {!readOnly && <ConfirmButton className="trash" label="Delete question" question="Delete this question and its answers?" onConfirm={() => run(deleteFollowUp(followUp.id))}>{TRASH}</ConfirmButton>}
+              {!readOnly && <DeleteButton className="trash" label="Delete question" question="Delete this question and its answers?" onConfirm={() => run(deleteFollowUp(followUp.id))} />}
             </div>
           ))}
         </div>
@@ -126,7 +120,7 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
                   </details>
                   {q.focus
                     ? <button type="button" className="trash" aria-label="Delete question" title="Delete question" onClick={() => drop(q)}>{TRASH}</button>
-                    : <ConfirmButton className="trash" label="Delete question" question="Delete this question?" onConfirm={() => drop(q)}>{TRASH}</ConfirmButton>}
+                    : <DeleteButton className="trash" label="Delete question" question="Delete this question?" onConfirm={() => drop(q)} />}
                 </div>
               ))}
             </div>
@@ -140,21 +134,18 @@ export default function FollowUps({ id, report }: { id: number; report: Report }
       )}
       {adding && (
         <Modal title="Write your own question" onClose={() => setAdding(null)}>
-          <Editor value={adding} onChange={setAdding} />
-          <div className="row">
-            <button className="primary" disabled={!adding.ask.trim()} onClick={() => { setOwn([...own, { key: `own-${Date.now()}`, focus: null, ...adding }]); setAdding(null) }}>Add question</button>
-            <button onClick={() => setAdding(null)}>Cancel</button>
-          </div>
+          <Form submitLabel="Add question" disabled={!adding.ask.trim()} onCancel={() => setAdding(null)}
+            onSubmit={async () => { setOwn([...own, { key: `own-${Date.now()}`, focus: null, ...adding }]); setAdding(null) }}>
+            <Editor value={adding} onChange={setAdding} />
+          </Form>
         </Modal>
       )}
       {editing && (
         <Modal title="Edit question" onClose={() => setEditing(null)}>
-          <Editor value={editing.wording} locked={editing.locked} onChange={(wording) => setEditing({ ...editing, wording })} />
-          {refused && <p role="alert" className="error">{refused}</p>}
-          <div className="row">
-            <button className="primary" onClick={() => void save()}>Save</button>
-            <button onClick={() => setEditing(null)}>Cancel</button>
-          </div>
+          <Form submitLabel="Save" onCancel={() => setEditing(null)}
+            onSubmit={() => updateFollowUp(editing.id, editing.wording).then(() => { setEditing(null); reload() })}>
+            <Editor value={editing.wording} locked={editing.locked} onChange={(wording) => setEditing({ ...editing, wording })} />
+          </Form>
         </Modal>
       )}
     </section>

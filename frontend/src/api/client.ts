@@ -22,7 +22,6 @@ export const fallbackMessage = (status: number) =>
 
 let refreshing: Promise<boolean> | null = null
 
-// Swaps the refresh cookie for a new access token. Requests that fail together share one call.
 export function refreshSession() {
   refreshing ??= fetch(`${BASE}/auth/refresh`, { method: 'POST' })
     .catch(() => {
@@ -42,7 +41,6 @@ function endSession() {
   if (location.pathname !== '/login') location.assign('/login')
 }
 
-// A 401 from these is about what was sent, not about an expired login.
 const NO_REFRESH = ['/auth/login', '/auth/invite/accept']
 
 export async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {

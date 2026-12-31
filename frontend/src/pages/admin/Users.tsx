@@ -1,47 +1,32 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { inviteUser, listUsers, updateUser } from '../../api/admin'
 import { DEMO } from '../../api/mode'
 import type { User } from '../../api/types'
+import { useAction } from '../../api/useAction'
 import { useApi } from '../../api/useApi'
 import { useView } from '../../auth/ViewContext'
 import { useAuth } from '../../auth/AuthContext'
-import { Card, Modal, PageHead, Select, Source, Status } from '../../components/ui'
+import { Card, ErrorMessage, Form, Modal, PageHead, Select, Source, Status } from '../../components/ui'
 
 function InviteModal({ onClose, onSent }: { onClose: () => void; onSent: (email: string) => void }) {
   const [role, setRole] = useState('teacher')
   const [email, setEmail] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
 
-  async function send(e: FormEvent) {
-    e.preventDefault()
-    if (email.toLowerCase() !== confirm.toLowerCase()) return setError('The email addresses do not match')
-    setBusy(true)
-    setError('')
-    try {
-      await inviteUser(email, role)
-      onSent(email)
-    } catch (err) {
-      setError((err as Error).message)
-      setBusy(false)
-    }
+  async function send() {
+    if (email.toLowerCase() !== confirm.toLowerCase()) throw new Error('The email addresses do not match')
+    await inviteUser(email, role)
+    onSent(email)
   }
 
   return (
     <Modal title="Invite a user" onClose={onClose}>
       <p className="muted small">They get an email with a link to set their password.</p>
-      <form className="stack" onSubmit={send}>
+      <Form submitLabel="Send invite" onCancel={onClose} onSubmit={send}>
         <Select label="Role" value={role} options={[['teacher', 'Teacher'], ['admin', 'Admin']]} onChange={setRole} />
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-        {/* Typed by hand, so a wrong address that was copied is not confirmed by copying it again. */}
         <label>Confirm email<input type="email" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} onPaste={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()} required /></label>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="row">
-          <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={busy}>{busy ? 'Sending…' : 'Send invite'}</button>
-        </div>
-      </form>
+      </Form>
     </Modal>
   )
 }
@@ -50,20 +35,19 @@ export default function Users() {
   const { user: me } = useAuth()
   const { view } = useView()
   const { data, error, reload } = useApi(listUsers, 'users')
-  const [failed, setFailed] = useState('')
+  const { error: failed, run } = useAction(reload)
   const [inviting, setInviting] = useState(false)
   const [invited, setInvited] = useState('')
   const [pending, setPending] = useState<{ user: User; question: string; patch: Parameters<typeof updateUser>[1] } | null>(null)
-  const save = (id: number, patch: Parameters<typeof updateUser>[1]) => updateUser(id, patch).then(() => { setFailed(''); reload() }, (e: Error) => setFailed(e.message))
   return (
     <>
       <PageHead title="Users" source={DEMO ? <Source kind="sample" /> : <button className="primary" onClick={() => { setInvited(''); setInviting(true) }}>Invite a user</button>}>{DEMO && 'Click a teacher to see their account as they see it. '}Students don’t have accounts.</PageHead>
-      {failed && <p role="alert" className="error">{failed}</p>}
+      <ErrorMessage text={failed} />
       {pending && (
         <Modal title={pending.question} onClose={() => setPending(null)}>
           <div className="row">
             <button onClick={() => setPending(null)}>Cancel</button>
-            <button className="primary" onClick={() => { setPending(null); save(pending.user.id, pending.patch) }}>Yes, change</button>
+            <button className="primary" onClick={() => { setPending(null); run(updateUser(pending.user.id, pending.patch)) }}>Yes, change</button>
           </div>
         </Modal>
       )}

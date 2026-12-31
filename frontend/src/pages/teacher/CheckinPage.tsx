@@ -3,31 +3,31 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteCheckin, getCheckin, isReplaying, listPlans, listQuestions, pauseConsumer, sendBad, setCheckinStatus, startReplay, stopReplay } from '../../api/checkins'
 import type { CheckinDetail, Report } from '../../api/types'
 import { DEMO } from '../../api/mode'
+import { useAction } from '../../api/useAction'
 import { useApi } from '../../api/useApi'
 import { useShareOrigin } from '../../api/useShareOrigin'
-import { CompareLegend, CompareList } from '../../components/CompareList'
+import CompareList from '../../components/CompareList'
 import FollowUps from '../../components/FollowUps'
-import QrCode from '../../components/QrCode'
+import ShareLink from '../../components/ShareLink'
 import TypesChart from '../../components/TypesChart'
-import { PlanForm, PlanList, type PlanTopic } from '../../components/PlanList'
-import { Card, ConfirmButton, Meter, Modal, PageHead, Source, Stat, Status, Tag } from '../../components/ui'
+import { PlanForm, PlanList } from '../../components/PlanList'
+import { Card, DeleteButton, ErrorMessage, Meter, Modal, PageHead, Source, Stat, Status, Tag } from '../../components/ui'
 import WhatIf, { type Goal } from '../../components/WhatIf'
-import { META, pisa } from '../../demo/pisa'
+import { pisa } from '../../demo/pisa'
 import { plural } from '../../format'
 import { useReadOnly } from '../../auth/ViewContext'
-import { PENCIL, TRASH } from '../../components/icons'
+import { PENCIL } from '../../components/icons'
 
-type Run = (action: Promise<void>) => void
+type Run = (action: Promise<unknown>) => void
 
 export default function CheckinPage() {
   const id = Number(useParams().id)
   const readOnly = useReadOnly()
   const navigate = useNavigate()
   const { data, error, reload } = useApi(() => getCheckin(id), `checkin:${id}`, DEMO ? 700 : 3000)
-  const [failed, setFailed] = useState('')
+  const { error: failed, run } = useAction(reload)
   if (!data) return <Status error={error} />
   const { checkin, classroom } = data
-  const run: Run = (action) => void action.then(() => { setFailed(''); reload() }, (e: Error) => setFailed(e.message))
   return (
     <>
       <PageHead title={`${classroom.name}, ${checkin.title}`} source={
@@ -37,11 +37,11 @@ export default function CheckinPage() {
           {checkin.status === 'draft' && <Link className="button icon edit" to="edit" aria-label="Edit check-in" title="Edit check-in">{PENCIL}</Link>}
           {checkin.status === 'draft' && <button className="primary" onClick={() => run(setCheckinStatus(id, 'open'))}>Open for answers</button>}
           {checkin.status === 'open' && <button onClick={() => run(setCheckinStatus(id, 'closed'))}>Close</button>}
-          <ConfirmButton className="icon delete" label="Delete check-in" question="Delete it with all its answers?" onConfirm={() => void deleteCheckin(id).then(() => navigate('/'), (e: Error) => setFailed(e.message))}>{TRASH}</ConfirmButton>
+          <DeleteButton label="Delete check-in" question="Delete it with all its answers?" onConfirm={() => run(deleteCheckin(id).then(() => navigate('/')))} />
           </>}
         </>
       } />
-      {failed && <p role="alert" className="error">{failed}</p>}
+      <ErrorMessage text={failed} />
       {checkin.status === 'draft' ? <Draft codes={checkin.questions} /> : (
         <>
           {DEMO && checkin.status === 'open' && !readOnly && <DemoControls data={data} run={run} reload={reload} />}
@@ -70,7 +70,6 @@ function Sections({ data }: { data: CheckinDetail }) {
       <nav className="tabs" aria-label="Check-in sections">
         {tabs.map(([key, label]) => <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setChosen(key)}>{label}</button>)}
       </nav>
-      {/* Panels are hidden, not removed, so sliders and an open QR code survive a tab change. */}
       <div className="panel" hidden={tab !== 'answers'}>
         {checkin.status === 'open' && !readOnly && <Share token={checkin.token} />}
         <div className="stats">
@@ -119,16 +118,9 @@ function Draft({ codes }: { codes: string[] }) {
 }
 
 function Share({ token }: { token: string }) {
-  const [copied, setCopied] = useState(false)
-  const url = `${useShareOrigin()}/s/${token}`
   return (
     <Card title="Share this link with your class">
-      <div className="row">
-        <input className="link-box" aria-label="Student link" readOnly value={url} onFocus={(e) => e.target.select()} />
-        <button onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy link'}</button>
-        <a className="button" href={url} target="_blank" rel="noreferrer">Answer as a student</a>
-      </div>
-      <QrCode url={url} title="QR code of the student link" />
+      <ShareLink url={`${useShareOrigin()}/s/${token}`} label="Student link" />
       <p className="muted small">Students don’t log in or give a name.</p>
     </Card>
   )
@@ -164,12 +156,12 @@ function ReportView({ data, report }: { data: CheckinDetail; report: Report }) {
     <>
       <div className="row">{data.sources.map((s) => <Source key={s} kind={s} />)}<span className="muted small">compared with</span><Source kind="pisa" /></div>
       <Card title={worse.length ? `${plural(worse.length, 'thing')} to look at` : 'Nothing is clearly worse than the world average'}>
-        {worse.length > 0 && <><CompareLegend /><CompareList results={worse} previousTitle={report.previousTitle} /></>}
+        {worse.length > 0 && <CompareList results={worse} previousTitle={report.previousTitle} />}
       </Card>
       {better.length > 0 && (
-        <Card title="Better than the world"><CompareLegend /><CompareList results={better} previousTitle={report.previousTitle} /></Card>
+        <Card title="Better than the world"><CompareList results={better} previousTitle={report.previousTitle} /></Card>
       )}
-      <Card title="Everything else"><CompareLegend /><CompareList results={rest} previousTitle={report.previousTitle} /></Card>
+      <Card title="Everything else"><CompareList results={rest} previousTitle={report.previousTitle} /></Card>
       <p className="muted small">
         World means the average of the {pisa.countries} countries and economies in PISA 2025, whose students are 15 years old. A difference is flagged only when it is larger than the
         margin of error for this many answers. With 12 questions, a flag can still appear by chance.
@@ -178,15 +170,17 @@ function ReportView({ data, report }: { data: CheckinDetail; report: Report }) {
   )
 }
 
+const NEEDS_TEMPLATE = <p className="muted">Needs at least 10 questions from the ready-made set.</p>
+
 function ProfilesView({ data, report }: { data: CheckinDetail; report: Report }) {
   const onTrack = (below: number) => Math.round(100 - below)
   return (
     <>
       <Card title="Types of students in your class">
-        {!report.profiles ? <p className="muted">Needs at least 10 questions from the ready-made set.</p> : <TypesChart profiles={report.profiles} answered={data.received} />}
+        {!report.profiles ? NEEDS_TEMPLATE : <TypesChart profiles={report.profiles} answered={data.received} />}
       </Card>
       <Card title="Students likely on track">
-        {!report.risk ? <p className="muted">Needs at least 10 questions from the ready-made set.</p> : (
+        {!report.risk ? NEEDS_TEMPLATE : (
           <>
             <Meter label="Your class" value={onTrack(report.risk.share)} />
             <Meter label="Kosovo" value={onTrack(pisa.maths.kosovo.below)} muted />
@@ -207,7 +201,6 @@ function Plans({ id, codes, goal, onClose }: { id: number; codes: string[]; goal
   const readOnly = useReadOnly()
   const [adding, setAdding] = useState(false)
   const { data, reload } = useApi(() => listPlans(id), `plans:${id}`)
-  const topics: PlanTopic[] = codes.map((code) => [code, META[code].measure])
   const close = () => { setAdding(false); onClose() }
   return (
     <section className="plain">
@@ -215,10 +208,10 @@ function Plans({ id, codes, goal, onClose }: { id: number; codes: string[]; goal
         <h2>Action plans</h2>
         {!readOnly && <button onClick={() => setAdding(true)}>Add an action plan</button>}
       </div>
-      {data && <PlanList rows={data} topicsOf={() => topics} onChange={reload} />}
+      {data && <PlanList rows={data} codesOf={() => codes} onChange={reload} />}
       {!readOnly && (adding || goal) && (
         <Modal title="Add an action plan" onClose={close}>
-          <PlanForm checkinId={id} topics={topics} start={goal} onCancel={close} onDone={() => { close(); reload() }} />
+          <PlanForm checkinId={id} codes={codes} start={goal} onCancel={close} onDone={() => { close(); reload() }} />
         </Modal>
       )}
     </section>

@@ -96,22 +96,6 @@ class RejectedSubmission(Base):
     rejected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class CheckinTotal(Base):
-
-    __tablename__ = "checkin_totals"
-    __table_args__ = (
-        option_fk(),
-        CheckConstraint("source IN ('live','replay','sample')", name="ck_checkin_totals_source"),
-        CheckConstraint("count >= 0", name="ck_checkin_totals_count"),
-    )
-
-    checkin_id: Mapped[int] = mapped_column(ForeignKey("checkins.id", ondelete="CASCADE"), primary_key=True)
-    question_id: Mapped[int] = mapped_column(primary_key=True)
-    option_code: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
-    source: Mapped[str] = mapped_column(String(10), primary_key=True)
-    count: Mapped[int]
-
-
 class ActionPlan(Base):
     __tablename__ = "action_plans"
     __table_args__ = (

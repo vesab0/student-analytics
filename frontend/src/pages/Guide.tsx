@@ -1,13 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEMO } from '../api/mode'
 import { useAuth } from '../auth/AuthContext'
-import { CompareLegend, CompareList } from '../components/CompareList'
+import CompareList from '../components/CompareList'
 import { PageHead, Source, Tag } from '../components/ui'
 import { FOCUS, META } from '../demo/pisa'
 import { PENCIL, TRASH } from '../components/icons'
 
 export default function Guide() {
-  return useAuth().user!.role === 'admin' ? <AdminGuide /> : <TeacherGuide />
+  const admin = useAuth().user!.role === 'admin'
+  return (
+    <div className="guide">
+      <PageHead title="Guide">Press Next, or use the arrow keys. The orange circle shows where to click.</PageHead>
+      <Deck slides={admin ? adminSlides() : teacherSlides()} />
+    </div>
+  )
 }
 
 const ACTIONS: [topic: string, actions: string[]][] = [
@@ -52,7 +58,6 @@ const ACTIONS: [topic: string, actions: string[]][] = [
 const TEACHER_NAV = ['Check-ins', 'Classes', 'Action plans', 'Help requests']
 const ADMIN_NAV = ['Users', 'Question bank', 'PISA import']
 
-// The pictures are built from the app's own styles. They are inert, so nothing in them can be pressed.
 function Click({ children }: { children: ReactNode }) {
   return <span className="click">{children}</span>
 }
@@ -228,7 +233,6 @@ const teacherSlides = (): Slide[] => [
     body: (
       <Screen nav={TEACHER_NAV} on="Check-ins">
         <div className="bar-row"><strong>1 thing to look at</strong><Source kind="sample" /></div>
-        <CompareLegend />
         <CompareList results={EXAMPLE} previousTitle={null} />
       </Screen>
     ),
@@ -283,15 +287,6 @@ const teacherSlides = (): Slide[] => [
     ),
   },
 ]
-
-function TeacherGuide() {
-  return (
-    <div className="guide">
-      <PageHead title="Guide">Press Next, or use the arrow keys. The orange circle shows where to click.</PageHead>
-      <Deck slides={teacherSlides()} />
-    </div>
-  )
-}
 
 const adminSlides = (): Slide[] => [
   {
@@ -362,12 +357,3 @@ const adminSlides = (): Slide[] => [
     ),
   },
 ]
-
-function AdminGuide() {
-  return (
-    <div className="guide">
-      <PageHead title="Guide">Press Next, or use the arrow keys. The orange circle shows where to click.</PageHead>
-      <Deck slides={adminSlides()} />
-    </div>
-  )
-}

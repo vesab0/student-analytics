@@ -9,20 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.limits import limit_help, limit_public
 from app.core import kafka
 from app.db import queue_state, survey_cache
+from app.db.answers import class_size, invalid_answer
+from app.db.questions import asked_questions, latest_import
 from app.db.session import get_db
-from app.models import (
-    Benchmark,
-    Checkin,
-    CheckinQuestion,
-    Classroom,
-    FollowUp,
-    FollowUpAnswer,
-    HelpRequest,
-    ImportRun,
-    Question,
-    QuestionOption,
-    Submission,
-)
+from app.models import Benchmark, Checkin, FollowUp, FollowUpAnswer, HelpRequest, Submission
 from app.schemas.answers import AnswerMessage
 from app.schemas.public import (
     FollowUpAnswerIn,
@@ -35,32 +25,20 @@ from app.schemas.public import (
 
 router = APIRouter(prefix="/public", tags=["student"], dependencies=[Depends(limit_public)])
 
-BAD_LINK = "This link does not work. Ask your teacher for a new one."
 CHANGED = "Something went wrong with your answers. Reload the page and try again."
 QUESTIONS = TypeAdapter(list[SurveyQuestion])
-
-
-def bad_link() -> HTTPException:
-    return HTTPException(status.HTTP_404_NOT_FOUND, BAD_LINK)
 
 
 async def shown_checkin(db: AsyncSession, token: str) -> Checkin:
     query = select(Checkin).where(Checkin.public_token == token, Checkin.status != "draft")
     checkin = await db.scalar(query)
     if checkin is None:
-        raise bad_link()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This link does not work. Ask your teacher for a new one.")
     return checkin
 
 
 async def survey_questions(db: AsyncSession, checkin_id: int, run_id: int | None) -> list[SurveyQuestion]:
-    questions = (
-        await db.scalars(
-            select(Question)
-            .join(CheckinQuestion, CheckinQuestion.question_id == Question.id)
-            .where(CheckinQuestion.checkin_id == checkin_id)
-            .order_by(CheckinQuestion.position)
-        )
-    ).all()
+    questions = await asked_questions(db, checkin_id)
     world: dict[int, dict[int, float]] = {}
     if run_id is not None:
         rows = await db.execute(
@@ -89,12 +67,7 @@ async def survey_questions(db: AsyncSession, checkin_id: int, run_id: int | None
 async def get_survey(token: str, db: AsyncSession = Depends(get_db)):
     # The link and the open/closed status are always read from the database.
     checkin = await shown_checkin(db, token)
-    run_id = await db.scalar(
-        select(ImportRun.id)
-        .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
-        .order_by(ImportRun.id.desc())
-        .limit(1)
-    )
+    run_id = await latest_import(db)
     cached = await survey_cache.get(checkin.id, run_id)
     if cached is not None:
         questions = QUESTIONS.validate_json(cached)
@@ -115,48 +88,34 @@ async def submit_answers(token: str, body: SubmitIn, db: AsyncSession = Depends(
         if existing.checkin_id != checkin.id:
             raise HTTPException(status.HTTP_409_CONFLICT, CHANGED)
         return Response(status_code=status.HTTP_202_ACCEPTED)
+    if await invalid_answer(db, checkin.id, body.answers):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, CHANGED)
+    if await class_full(db, checkin, body.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Everyone in this class has already answered")
+    await enqueue(checkin.id, body)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
-    asked = set(
-        await db.scalars(select(CheckinQuestion.question_id).where(CheckinQuestion.checkin_id == checkin.id))
-    )
-    for question_id in body.answers:
-        if question_id not in asked:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, CHANGED)
-    valid = set(
-        (
-            await db.execute(
-                select(QuestionOption.question_id, QuestionOption.code).where(
-                    QuestionOption.question_id.in_(list(body.answers))
-                )
-            )
-        ).tuples()
-    )
-    for question_id, code in body.answers.items():
-        if (question_id, code) not in valid:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, CHANGED
-            )
 
-    size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
+async def class_full(db: AsyncSession, checkin: Checkin, submission_id: uuid.UUID) -> bool:
     saved = await db.scalars(select(Submission.id).where(Submission.checkin_id == checkin.id))
     taken = {str(i) for i in saved} | await queue_state.pending(checkin.id)
-    if len(taken - {str(body.id)}) >= size:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Everyone in this class has already answered")
+    return len(taken - {str(submission_id)}) >= await class_size(db, checkin.class_id)
 
+
+async def enqueue(checkin_id: int, body: SubmitIn) -> None:
     message = AnswerMessage(
         submission_id=body.id,
-        checkin_id=checkin.id,
+        checkin_id=checkin_id,
         source="live",
         received_at=datetime.now(timezone.utc),
         answers=body.answers,
     )
-    await queue_state.add_pending(checkin.id, str(body.id))
+    await queue_state.add_pending(checkin_id, str(body.id))
     try:
-        await kafka.publish(str(checkin.id), message.model_dump_json().encode())
+        await kafka.publish(str(checkin_id), message.model_dump_json().encode())
     except kafka.QueueUnavailable:
-        await queue_state.remove_pending(checkin.id, str(body.id))
+        await queue_state.remove_pending(checkin_id, str(body.id))
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "We could not confirm that your answers were sent. Press send again, they will only be counted once.")
-    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post(
@@ -188,7 +147,7 @@ async def show_follow_up(token: str, db: AsyncSession = Depends(get_db)):
 async def answer_follow_up(token: str, body: FollowUpAnswerIn, db: AsyncSession = Depends(get_db)):
     checkin = await shown_checkin(db, token)
     asked = await follow_ups_of(db, checkin.id, lock=True)
-    size = await db.scalar(select(Classroom.size).where(Classroom.id == checkin.class_id))
+    size = await class_size(db, checkin.class_id)
 
     for follow_up_id, text in body.answers.items():
         found = asked.get(follow_up_id)

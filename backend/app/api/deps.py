@@ -37,11 +37,7 @@ async def get_current_user(
     payload: dict = Depends(get_token_payload),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    try:
-        user_id = int(payload["sub"])
-    except ValueError:
-        raise _UNAUTHORIZED
-    user = await db.get(User, user_id)
+    user = await db.get(User, int(payload["sub"]))
     if user is None or not user.is_active:
         raise _UNAUTHORIZED
     return user

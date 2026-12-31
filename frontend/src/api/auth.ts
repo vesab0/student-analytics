@@ -8,5 +8,4 @@ export const authApi = {
     request<Token>('/auth/login', { method: 'POST', body: JSON.stringify(c) }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<User>('/auth/me'),
-  users: () => request<User[]>('/auth/users'),
 }

@@ -1,66 +1,51 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { deletePlan, listPlans, savePlan, setPlanNote, setPlanStatus } from '../api/checkins'
 import type { ActionPlan } from '../api/types'
 import { META } from '../demo/pisa'
+import { useAction } from '../api/useAction'
 import { date, pct } from '../format'
 import Note from './Note'
-import { ConfirmButton, EditButton, Modal } from './ui'
+import { DeleteButton, EditButton, ErrorMessage, Form, Modal } from './ui'
 import { useReadOnly } from '../auth/ViewContext'
-import { TRASH } from './icons'
 
 type Row = Awaited<ReturnType<typeof listPlans>>[number]
-export type PlanTopic = [code: string, measure: string]
 
 const inTwoWeeks = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
 
-export function PlanForm({ checkinId, topics, plan, start, onDone, onCancel }: {
-  checkinId: number; topics: PlanTopic[]; plan?: ActionPlan; start?: { question: string; goal: number }; onDone: () => void; onCancel: () => void
+export function PlanForm({ checkinId, codes, plan, start, onDone, onCancel }: {
+  checkinId: number; codes: string[]; plan?: ActionPlan; start?: { question: string; goal: number }; onDone: () => void; onCancel: () => void
 }) {
   const [text, setText] = useState(plan?.text ?? '')
   const [due, setDue] = useState(plan?.due_date ?? inTwoWeeks)
   const [question, setQuestion] = useState(plan ? (plan.question ?? '') : (start?.question ?? ''))
   const [goal, setGoal] = useState(String(plan ? (plan.goal ?? '') : (start?.goal ?? '')))
   const canHaveGoal = Boolean(question && META[question].bad)
-  const [error, setError] = useState('')
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    try {
-      await savePlan(checkinId, { text, due_date: due, question: question || null, goal: canHaveGoal && goal ? Number(goal) : null }, plan?.id)
-      onDone()
-    } catch (err) {
-      setError((err as Error).message)
-    }
-  }
+  const submit = () =>
+    savePlan(checkinId, { text, due_date: due, question: question || null, goal: canHaveGoal && goal ? Number(goal) : null }, plan?.id).then(onDone)
   return (
-    <form className="stack" onSubmit={submit}>
+    <Form submitLabel={plan ? 'Save changes' : 'Add action plan'} onCancel={onCancel} onSubmit={submit}>
       <label>What will you do?<textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Agree with the class to keep phones in bags during lessons" /></label>
       <div className="filters">
         <label>About
           <select value={question} onChange={(e) => setQuestion(e.target.value)}>
             <option value="">The whole check-in</option>
-            {topics.map(([code, measure]) => <option key={code} value={code}>{measure}</option>)}
+            {codes.map((code) => <option key={code} value={code}>{META[code].measure}</option>)}
           </select>
         </label>
         {canHaveGoal && <label>Goal in %, optional<input type="number" min={0} max={100} value={goal} onChange={(e) => setGoal(e.target.value)} style={{ width: 130 }} /></label>}
         <label>Do it by<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
       </div>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="row">
-        <button className="primary">{plan ? 'Save changes' : 'Add action plan'}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
+    </Form>
   )
 }
 
-export function PlanList({ rows, topicsOf, onChange, showCheckin = false }: {
-  rows: Row[]; topicsOf: (checkinId: number) => PlanTopic[]; onChange: () => void; showCheckin?: boolean
+export function PlanList({ rows, codesOf, onChange, showCheckin = false }: {
+  rows: Row[]; codesOf: (checkinId: number) => string[]; onChange: () => void; showCheckin?: boolean
 }) {
   const readOnly = useReadOnly()
   const [editing, setEditing] = useState<ActionPlan | null>(null)
-  const [error, setError] = useState('')
-  const run = (action: Promise<void>) => action.then(() => { setError(''); onChange() }, (e: Error) => setError(e.message))
+  const { error, run } = useAction(onChange)
   if (!rows.length) return <p className="muted">No action plans yet.</p>
   const todo = rows.filter(({ plan }) => plan.status === 'open')
   const done = rows.filter(({ plan }) => plan.status !== 'open')
@@ -94,7 +79,7 @@ export function PlanList({ rows, topicsOf, onChange, showCheckin = false }: {
                 ? <button className="primary" onClick={() => run(setPlanStatus(plan.id, 'done'))}>I did this</button>
                 : <button onClick={() => run(setPlanStatus(plan.id, 'open'))}>Move back to to-do</button>}
               <EditButton label="Edit plan" onClick={() => setEditing(plan)} />
-              <ConfirmButton className="icon delete" label="Delete plan" question="Delete this plan?" onConfirm={() => run(deletePlan(plan.id))}>{TRASH}</ConfirmButton>
+              <DeleteButton label="Delete plan" question="Delete this plan?" onConfirm={() => run(deletePlan(plan.id))} />
             </div>
           )}
           <Note value={plan.note} readOnly={readOnly} onSave={(note) => setPlanNote(plan.id, note).then(onChange)} />
@@ -105,7 +90,7 @@ export function PlanList({ rows, topicsOf, onChange, showCheckin = false }: {
 
   return (
     <>
-      {error && <p role="alert" className="error">{error}</p>}
+      <ErrorMessage text={error} />
       {todo.length ? list(todo) : <p className="muted">Nothing left to do.</p>}
       {done.length > 0 && (
         <details>
@@ -115,7 +100,7 @@ export function PlanList({ rows, topicsOf, onChange, showCheckin = false }: {
       )}
       {editing && (
         <Modal title="Edit action plan" onClose={() => setEditing(null)}>
-          <PlanForm checkinId={editing.checkin_id} topics={topicsOf(editing.checkin_id)} plan={editing} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChange() }} />
+          <PlanForm checkinId={editing.checkin_id} codes={codesOf(editing.checkin_id)} plan={editing} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChange() }} />
         </Modal>
       )}
     </>

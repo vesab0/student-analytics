@@ -3,7 +3,7 @@ import { authApi } from '../api/auth'
 import { tokenStore } from '../api/client'
 import type { Credentials, User } from '../api/types'
 
-export interface AuthState {
+interface AuthState {
   user: User | null
   loading: boolean
   login: (c: Credentials) => Promise<void>
@@ -21,12 +21,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi
       .me()
       .then(setUser)
-      // An expired session is cleared by the request itself. Other errors, such as a restarting server, keep the login.
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
-  // Logged out in another tab.
   useEffect(() => {
     const sync = () => {
       if (!tokenStore.get()) setUser(null)

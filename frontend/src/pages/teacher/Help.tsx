@@ -1,17 +1,14 @@
-import { useState } from 'react'
 import { deleteHelp, listHelp, setHelpNote, setHelpStatus } from '../../api/checkins'
+import { useAction } from '../../api/useAction'
 import { useApi } from '../../api/useApi'
 import Note from '../../components/Note'
-import { Card, ConfirmButton, PageHead, Stat, Status } from '../../components/ui'
+import { Card, DeleteButton, ErrorMessage, PageHead, Stat, Status } from '../../components/ui'
 import { date, plural } from '../../format'
-import { TRASH } from '../../components/icons'
 
 export default function Help() {
   const { data, error, reload } = useApi(listHelp, 'help', 2000)
-  const [failed, setFailed] = useState('')
-  const run = (action: Promise<void>) => void action.then(() => { setFailed(''); reload() }, (e: Error) => setFailed(e.message))
+  const { error: failed, run } = useAction(reload)
   const requests = data?.requests ?? []
-  // On screen there are only two states: still waiting, or done. A request saved as "talked" counts as done.
   const waiting = requests.filter(({ request }) => request.status === 'new')
   const done = requests.filter(({ request }) => request.status !== 'new')
 
@@ -27,7 +24,7 @@ export default function Help() {
           {r.status === 'new'
             ? <button className="primary" onClick={() => run(setHelpStatus(r.id, 'done'))}>I talked to them</button>
             : <button onClick={() => run(setHelpStatus(r.id, 'new'))}>Move back to waiting</button>}
-          <ConfirmButton className="icon delete" label="Delete request" question="Delete this request?" onConfirm={() => run(deleteHelp(r.id))}>{TRASH}</ConfirmButton>
+          <DeleteButton label="Delete request" question="Delete this request?" onConfirm={() => run(deleteHelp(r.id))} />
         </div>
         <Note value={r.note} onSave={(note) => setHelpNote(r.id, note).then(reload)} />
       </li>
@@ -37,7 +34,7 @@ export default function Help() {
   return (
     <>
       <PageHead title="Help requests">Students who asked to talk with {data && !data.requests ? 'this teacher' : 'you'}. Their survey answers stay anonymous and can’t be opened from here.</PageHead>
-      {failed && <p role="alert" className="error">{failed}</p>}
+      <ErrorMessage text={failed} />
       {!data ? <Status error={error} /> : !data.requests ? (
         <Card title={plural(data.counts.new + data.counts.talked + data.counts.done, 'request')}>
           <div className="stats" style={{ border: 0, padding: 0 }}>

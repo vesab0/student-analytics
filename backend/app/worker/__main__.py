@@ -4,6 +4,8 @@ import signal
 
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.errors import CommitFailedError, KafkaError
+from redis.exceptions import RedisError
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.core.config import settings
 from app.db import queue_state
@@ -11,6 +13,8 @@ from app.db.session import SessionLocal
 from app.worker.save import handle
 
 GROUP = "answer-saver"
+UNREACHABLE = (OperationalError, InterfaceError, RedisError, OSError)
+RETRY_SECONDS = 2
 log = logging.getLogger("consumer")
 
 
@@ -36,9 +40,19 @@ async def beat() -> None:
     while True:
         try:
             await queue_state.heartbeat()
-        except Exception:
+        except (RedisError, OSError):
             log.warning("Could not reach Redis")
         await asyncio.sleep(queue_state.HEARTBEAT_SECONDS / 3)
+
+
+async def save(raw: bytes) -> str | None:
+    while True:
+        try:
+            async with SessionLocal() as db:
+                return await handle(db, raw)
+        except UNREACHABLE:
+            log.exception("Could not save a message, trying again")
+            await asyncio.sleep(RETRY_SECONDS)
 
 
 async def consume() -> None:
@@ -47,14 +61,7 @@ async def consume() -> None:
     log.info("Reading topic %s", settings.answers_topic)
     try:
         async for message in consumer:
-            while True:
-                try:
-                    async with SessionLocal() as db:
-                        reason = await handle(db, message.value)
-                    break
-                except Exception:
-                    log.exception("Could not save a message, trying again")
-                    await asyncio.sleep(2)
+            reason = await save(message.value)
             if reason:
                 log.info("Rejected partition %s offset %s: %s", message.partition, message.offset, reason)
             try:

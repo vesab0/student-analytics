@@ -8,20 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.analysis import report as calc
 from app.api.teacher import Teacher, not_found, own_checkin
 from app.db import queue_state, report_cache
-from app.db.answers import answers_of
+from app.db.answers import answer_count, answers_of
+from app.db.questions import asked_questions, latest_import, question_info
 from app.db.session import get_db
-from app.models import (
-    Benchmark,
-    Checkin,
-    CheckinQuestion,
-    FollowUp,
-    FollowUpAnswer,
-    ImportRun,
-    Question,
-    RejectedSubmission,
-    Submission,
-    User,
-)
+from app.models import Benchmark, Checkin, FollowUp, FollowUpAnswer, Question, RejectedSubmission, User
 from app.schemas.report import FollowUpIn, FollowUpWording, FollowUpResult, Report, ReportOut, WhatIfIn, WhatIfOut
 
 router = APIRouter(prefix="/teacher", tags=["report"])
@@ -31,32 +21,7 @@ NO_BENCHMARKS = "There is nothing to compare with yet. An admin needs to run the
 
 
 async def checkin_questions(db: AsyncSession, checkin_id: int) -> dict[int, calc.QuestionInfo]:
-    rows = await db.scalars(
-        select(Question)
-        .join(CheckinQuestion, CheckinQuestion.question_id == Question.id)
-        .where(CheckinQuestion.checkin_id == checkin_id)
-        .order_by(CheckinQuestion.position)
-    )
-    return {
-        q.id: calc.QuestionInfo(
-            code=q.pisa_code,
-            topic=q.topic,
-            measure=q.measure,
-            worse_when=q.worse_when,
-            options=[(o.code, o.label) for o in q.options],
-            counted={o.code for o in q.options if o.counted},
-        )
-        for q in rows
-    }
-
-
-async def latest_import(db: AsyncSession) -> int | None:
-    return await db.scalar(
-        select(ImportRun.id)
-        .where(ImportRun.status == "done", ImportRun.is_test.is_(False))
-        .order_by(ImportRun.id.desc())
-        .limit(1)
-    )
+    return {q.id: question_info(q) for q in await asked_questions(db, checkin_id)}
 
 
 async def benchmarks_for(db: AsyncSession, run_id: int, question_ids: list[int]) -> dict:
@@ -78,10 +43,6 @@ async def earlier_checkin(db: AsyncSession, checkin: Checkin) -> Checkin | None:
         .order_by(Checkin.id.desc())
         .limit(1)
     )
-
-
-async def answer_count(db: AsyncSession, checkin_id: int) -> int:
-    return await db.scalar(select(func.count()).select_from(Submission).where(Submission.checkin_id == checkin_id))
 
 
 async def build_report(db: AsyncSession, checkin: Checkin, before: Checkin | None, run_id: int) -> Report:
@@ -154,40 +115,47 @@ async def what_if(checkin_id: int, body: WhatIfIn, db: AsyncSession = Depends(ge
     )
 
 
-async def follow_up_out(db: AsyncSession, found: FollowUp) -> FollowUpResult:
+async def answer_texts(db: AsyncSession, follow_up_ids: list[int]) -> dict[int, list[str]]:
+    texts: dict[int, list[str]] = {i: [] for i in follow_up_ids}
     # Ordered by the random ID, so the order does not show who answered when.
-    texts = (
-        await db.scalars(
-            select(FollowUpAnswer.text).where(FollowUpAnswer.follow_up_id == found.id).order_by(FollowUpAnswer.id)
-        )
-    ).all()
-    answered = len(texts)
-    results = list(texts) if answered >= calc.MIN_ANSWERS else None
+    rows = await db.execute(
+        select(FollowUpAnswer.follow_up_id, FollowUpAnswer.text)
+        .where(FollowUpAnswer.follow_up_id.in_(follow_up_ids))
+        .order_by(FollowUpAnswer.id)
+    )
+    for follow_up_id, text in rows:
+        texts[follow_up_id].append(text)
+    return texts
+
+
+def follow_up_out(found: FollowUp, token: str, texts: list[str]) -> FollowUpResult:
     info = {
         "id": found.id,
         "checkin_id": found.checkin_id,
         "focus": found.focus,
         "ask": found.ask,
         "suggestions": found.suggestions,
-        "token": await db.scalar(select(Checkin.public_token).where(Checkin.id == found.checkin_id)),
+        "token": token,
         "status": found.status,
     }
-    return FollowUpResult(follow_up=info, answered=answered, results=results)
+    results = texts if len(texts) >= calc.MIN_ANSWERS else None
+    return FollowUpResult(follow_up=info, answered=len(texts), results=results)
 
 
-async def own_follow_up(db: AsyncSession, teacher: User, follow_up_id: int) -> FollowUp:
+async def own_follow_up(db: AsyncSession, teacher: User, follow_up_id: int) -> tuple[FollowUp, Checkin]:
     found = await db.get(FollowUp, follow_up_id)
     if found is None:
         raise not_found("Question")
-    await own_checkin(db, teacher, found.checkin_id)
-    return found
+    checkin, _ = await own_checkin(db, teacher, found.checkin_id)
+    return found, checkin
 
 
 @router.get("/checkins/{checkin_id}/follow-ups", response_model=list[FollowUpResult])
 async def list_follow_ups(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    await own_checkin(db, teacher, checkin_id)
-    rows = await db.scalars(select(FollowUp).where(FollowUp.checkin_id == checkin_id).order_by(FollowUp.id))
-    return [await follow_up_out(db, f) for f in rows.all()]
+    checkin, _ = await own_checkin(db, teacher, checkin_id)
+    asked = (await db.scalars(select(FollowUp).where(FollowUp.checkin_id == checkin_id).order_by(FollowUp.id))).all()
+    texts = await answer_texts(db, [f.id for f in asked])
+    return [follow_up_out(f, checkin.public_token, texts[f.id]) for f in asked]
 
 
 @router.post(
@@ -209,36 +177,36 @@ async def ask_follow_up(
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "You already asked about this")
-    return await follow_up_out(db, found)
+    return follow_up_out(found, checkin.public_token, [])
 
 
 @router.put("/follow-ups/{follow_up_id}", response_model=FollowUpResult)
 async def edit_follow_up(
     follow_up_id: int, body: FollowUpWording, db: AsyncSession = Depends(get_db), teacher: User = Teacher
 ):
-    found = await own_follow_up(db, teacher, follow_up_id)
-    answered = await db.scalar(
-        select(func.count()).select_from(FollowUpAnswer).where(FollowUpAnswer.follow_up_id == found.id)
-    )
-    if answered and body.ask != found.ask:
+    found, checkin = await own_follow_up(db, teacher, follow_up_id)
+    texts = (await answer_texts(db, [found.id]))[found.id]
+    if texts and body.ask != found.ask:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Students have already answered this wording. Delete it and ask a new question."
         )
     found.ask, found.suggestions = body.ask, body.suggestions
     await db.commit()
-    return await follow_up_out(db, found)
+    return follow_up_out(found, checkin.public_token, texts)
 
 
 @router.post("/follow-ups/{follow_up_id}/close", response_model=FollowUpResult)
 async def close_follow_up(follow_up_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    found = await own_follow_up(db, teacher, follow_up_id)
+    found, checkin = await own_follow_up(db, teacher, follow_up_id)
+    texts = (await answer_texts(db, [found.id]))[found.id]
     found.status = "closed"
     await db.commit()
-    return await follow_up_out(db, found)
+    return follow_up_out(found, checkin.public_token, texts)
 
 
 @router.delete("/follow-ups/{follow_up_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_follow_up(follow_up_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    await db.delete(await own_follow_up(db, teacher, follow_up_id))
+    found, _ = await own_follow_up(db, teacher, follow_up_id)
+    await db.delete(found)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

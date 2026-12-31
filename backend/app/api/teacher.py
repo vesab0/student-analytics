@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.analysis import report as calc
 from app.api.deps import require_role
 from app.db.answers import answers_of
+from app.db.questions import question_info
 from app.db.session import get_db
 from app.models import ActionPlan, Checkin, CheckinQuestion, Classroom, HelpRequest, Question, Submission, User
 from app.schemas.teacher import (
@@ -19,10 +20,12 @@ from app.schemas.teacher import (
     ClassOut,
     HelpOut,
     HelpStatus,
+    LatestResult,
     PlanIn,
     PlanOut,
     NoteIn,
     PlanStatus,
+    Progress,
     QuestionOut,
 )
 
@@ -94,6 +97,18 @@ async def checkin_out(db: AsyncSession, checkin: Checkin, room: Classroom) -> Ch
     return (await checkins_out(db, [(checkin, room)]))[0]
 
 
+async def save_class(db: AsyncSession, name: str) -> None:
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a class called {name}")
+
+
+def asked(checkin_id: int, question_ids: list[int]) -> list[CheckinQuestion]:
+    return [CheckinQuestion(checkin_id=checkin_id, question_id=q, position=i) for i, q in enumerate(question_ids, 1)]
+
+
 async def check_questions(db: AsyncSession, ids: list[int]) -> None:
     found = set(await db.scalars(select(Question.id).where(Question.id.in_(ids), Question.active)))
     if found != set(ids):
@@ -126,11 +141,7 @@ async def list_classes(db: AsyncSession = Depends(get_db), teacher: User = Teach
 async def create_class(body: ClassIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
     room = Classroom(teacher_id=teacher.id, **body.model_dump())
     db.add(room)
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a class called {body.name}")
+    await save_class(db, body.name)
     return room
 
 
@@ -139,11 +150,7 @@ async def update_class(class_id: int, body: ClassIn, db: AsyncSession = Depends(
     room = await own_class(db, teacher, class_id)
     for key, value in body.model_dump().items():
         setattr(room, key, value)
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a class called {body.name}")
+    await save_class(db, body.name)
     return room
 
 
@@ -179,9 +186,7 @@ async def create_checkin(body: CheckinIn, db: AsyncSession = Depends(get_db), te
     checkin = Checkin(class_id=room.id, title=body.title, public_token=secrets.token_urlsafe(24))
     db.add(checkin)
     await db.flush()
-    db.add_all(
-        CheckinQuestion(checkin_id=checkin.id, question_id=q, position=i) for i, q in enumerate(body.question_ids, 1)
-    )
+    db.add_all(asked(checkin.id, body.question_ids))
     await db.commit()
     await db.refresh(checkin)
     return await checkin_out(db, checkin, room)
@@ -204,9 +209,7 @@ async def update_checkin(
     await check_questions(db, body.question_ids)
     checkin.title, checkin.class_id = body.title, room.id
     await db.execute(delete(CheckinQuestion).where(CheckinQuestion.checkin_id == checkin.id))
-    db.add_all(
-        CheckinQuestion(checkin_id=checkin.id, question_id=q, position=i) for i, q in enumerate(body.question_ids, 1)
-    )
+    db.add_all(asked(checkin.id, body.question_ids))
     await db.commit()
     return await checkin_out(db, checkin, room)
 
@@ -244,73 +247,72 @@ async def delete_checkin(checkin_id: int, db: AsyncSession = Depends(get_db), te
 
 
 async def check_plan(db: AsyncSession, checkin: Checkin, body: PlanIn) -> None:
-    if body.question_id is not None:
-        in_checkin = await db.scalar(
-            select(CheckinQuestion.question_id).where(
-                CheckinQuestion.checkin_id == checkin.id, CheckinQuestion.question_id == body.question_id
-            )
-        )
-        if in_checkin is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That question is not in this check-in")
-    if body.goal is not None:
-        worse_when = (
-            await db.scalar(select(Question.worse_when).where(Question.id == body.question_id))
-            if body.question_id is not None
-            else None
-        )
-        if worse_when is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "A goal needs a question where higher or lower is clearly better",
-            )
-
-
-async def progress(db: AsyncSession, checkin: Checkin, plan: ActionPlan) -> dict | None:
-    if plan.goal is None or plan.question_id is None:
-        return None
-    question = await db.get(Question, plan.question_id)
-    info = calc.QuestionInfo(
-        code=question.pisa_code,
-        topic=question.topic,
-        measure=question.measure,
-        worse_when=question.worse_when,
-        options=[(o.code, o.label) for o in question.options],
-        counted={o.code for o in question.options if o.counted},
+    no_goal = HTTPException(
+        status.HTTP_422_UNPROCESSABLE_ENTITY, "A goal needs a question where higher or lower is clearly better"
     )
-    n, _, start = calc.share(info, await answers_of(db, checkin.id))
+    if body.question_id is None:
+        if body.goal is not None:
+            raise no_goal
+        return
+    in_checkin = await db.scalar(
+        select(CheckinQuestion.question_id).where(
+            CheckinQuestion.checkin_id == checkin.id, CheckinQuestion.question_id == body.question_id
+        )
+    )
+    if in_checkin is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That question is not in this check-in")
+    if body.goal is None:
+        return
+    if await db.scalar(select(Question.worse_when).where(Question.id == body.question_id)) is None:
+        raise no_goal
+
+
+def progress(
+    info: calc.QuestionInfo, goal: int, current: list[calc.Answers], later: list[tuple[str, list[calc.Answers]]]
+) -> Progress | None:
+    n, _, start = calc.share(info, current)
     if n < calc.MIN_ANSWERS:
         return None
+    for title, answers in later:
+        n, hits, pct = calc.share(info, answers)
+        if n >= calc.MIN_ANSWERS:
+            low, high = calc.margin(hits, n)
+            reached = pct <= goal if info.worse_when == "high" else pct >= goal
+            latest = LatestResult(title=title, pct=pct, reached=reached, unsure=low <= start <= high)
+            return Progress(start=start, latest=latest)
+    return Progress(start=start, latest=None)
+
+
+async def later_answers(db: AsyncSession, checkin: Checkin) -> list[tuple[str, list[calc.Answers]]]:
     later = await db.scalars(
         select(Checkin)
         .where(Checkin.class_id == checkin.class_id, Checkin.id > checkin.id)
         .order_by(Checkin.id.desc())
     )
-    for other in later.all():
-        n, hits, pct = calc.share(info, await answers_of(db, other.id))
-        if n >= calc.MIN_ANSWERS:
-            low, high = calc.margin(hits, n)
-            reached = pct <= plan.goal if info.worse_when == "high" else pct >= plan.goal
-            latest = {"title": other.title, "pct": pct, "reached": reached, "unsure": low <= start <= high}
-            return {"start": start, "latest": latest}
-    return {"start": start, "latest": None}
+    return [(other.title, await answers_of(db, other.id)) for other in later.all()]
 
 
-async def own_plan(db: AsyncSession, teacher: User, plan_id: int) -> ActionPlan:
+async def own_plan(db: AsyncSession, teacher: User, plan_id: int) -> tuple[ActionPlan, Checkin]:
     plan = await db.get(ActionPlan, plan_id)
     if plan is None:
         raise not_found("Action plan")
-    await own_checkin(db, teacher, plan.checkin_id)
-    return plan
+    checkin, _ = await own_checkin(db, teacher, plan.checkin_id)
+    return plan, checkin
 
 
 @router.get("/checkins/{checkin_id}/plans", response_model=list[PlanOut])
 async def list_plans(checkin_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
     checkin, _ = await own_checkin(db, teacher, checkin_id)
-    plans = await db.scalars(select(ActionPlan).where(ActionPlan.checkin_id == checkin_id).order_by(ActionPlan.id))
-    return [
-        PlanOut.model_validate(plan).model_copy(update={"progress": await progress(db, checkin, plan)})
-        for plan in plans.all()
-    ]
+    query = select(ActionPlan).where(ActionPlan.checkin_id == checkin_id).order_by(ActionPlan.id)
+    plans = (await db.scalars(query)).all()
+    tracked = [plan for plan in plans if plan.goal is not None and plan.question_id is not None]
+    if not tracked:
+        return [PlanOut.model_validate(plan) for plan in plans]
+    questions = await db.scalars(select(Question).where(Question.id.in_({plan.question_id for plan in tracked})))
+    infos = {q.id: question_info(q) for q in questions}
+    current, later = await answers_of(db, checkin.id), await later_answers(db, checkin)
+    found = {plan.id: progress(infos[plan.question_id], plan.goal, current, later) for plan in tracked}
+    return [PlanOut.model_validate(plan).model_copy(update={"progress": found.get(plan.id)}) for plan in plans]
 
 
 @router.post("/checkins/{checkin_id}/plans", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
@@ -325,8 +327,7 @@ async def create_plan(checkin_id: int, body: PlanIn, db: AsyncSession = Depends(
 
 @router.put("/plans/{plan_id}", response_model=PlanOut)
 async def update_plan(plan_id: int, body: PlanIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    plan = await own_plan(db, teacher, plan_id)
-    checkin, _ = await own_checkin(db, teacher, plan.checkin_id)
+    plan, checkin = await own_plan(db, teacher, plan_id)
     await check_plan(db, checkin, body)
     for key, value in body.model_dump().items():
         setattr(plan, key, value)
@@ -336,7 +337,7 @@ async def update_plan(plan_id: int, body: PlanIn, db: AsyncSession = Depends(get
 
 @router.patch("/plans/{plan_id}", response_model=PlanOut)
 async def set_plan_status(plan_id: int, body: PlanStatus, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    plan = await own_plan(db, teacher, plan_id)
+    plan, _ = await own_plan(db, teacher, plan_id)
     plan.status = body.status
     await db.commit()
     return plan
@@ -344,7 +345,7 @@ async def set_plan_status(plan_id: int, body: PlanStatus, db: AsyncSession = Dep
 
 @router.put("/plans/{plan_id}/note", response_model=PlanOut)
 async def set_plan_note(plan_id: int, body: NoteIn, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    plan = await own_plan(db, teacher, plan_id)
+    plan, _ = await own_plan(db, teacher, plan_id)
     plan.note = body.note.strip()
     await db.commit()
     return plan
@@ -352,7 +353,8 @@ async def set_plan_note(plan_id: int, body: NoteIn, db: AsyncSession = Depends(g
 
 @router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_plan(plan_id: int, db: AsyncSession = Depends(get_db), teacher: User = Teacher):
-    await db.delete(await own_plan(db, teacher, plan_id))
+    plan, _ = await own_plan(db, teacher, plan_id)
+    await db.delete(plan)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -36,6 +36,18 @@ def database() -> dict[str, str]:
     }
 
 
+def first_line(error: BaseException) -> str:
+    return str(error).strip().partition("\n")[0] or type(error).__name__
+
+
+def fail(conn: psycopg.Connection, run_id: int, error: str) -> None:
+    conn.execute(
+        "UPDATE import_runs SET status = 'failed', finished_at = clock_timestamp(), error = %s "
+        "WHERE id = %s AND status <> 'done'",
+        [error[:500], run_id],
+    )
+
+
 def write_table(df: DataFrame, table: str, mode: str) -> None:
     db = database()
     (
@@ -260,8 +272,8 @@ def run_import(
             # Before publishing: Spark is not needed for that, and must not be able to fail a finished import.
             checked.unpersist()
             publish(conn, run_id, counts, issues(counts, len(bank)), is_test)
-        except BaseException:
-            conn.execute("UPDATE import_runs SET status = 'failed', finished_at = now() WHERE id = %s", [run_id])
+        except BaseException as error:
+            fail(conn, run_id, first_line(error))
             raise
     print(f"Import run {run_id} done in {time.perf_counter() - started:.0f} s")
     return run_id

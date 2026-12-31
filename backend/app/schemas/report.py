@@ -1,6 +1,8 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.text import required_text
 
 Focus = Literal["skipping", "lateness", "phones"]
 
@@ -64,16 +66,8 @@ class WhatIfOut(BaseModel):
 
 
 class FollowUpWording(BaseModel):
-    ask: str = Field(max_length=300)
+    ask: Annotated[str, required_text("Write the question first", 300, "Keep the question under 300 characters")]
     suggestions: list[str] = Field(default_factory=list, max_length=8)
-
-    @field_validator("ask")
-    @classmethod
-    def _ask(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Write the question first")
-        return value
 
     @field_validator("suggestions")
     @classmethod

@@ -39,7 +39,7 @@ export interface Checkin {
 }
 
 export type Answers = Record<string, number>
-export type Origin = 'live' | 'replay' | 'sample'
+type Origin = 'live' | 'replay' | 'sample'
 
 export interface Submission {
   id: string

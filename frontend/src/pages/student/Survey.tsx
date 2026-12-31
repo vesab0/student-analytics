@@ -2,48 +2,23 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { getSurvey, requestHelp, submitAnswers } from '../../api/checkins'
 import type { Answers } from '../../api/types'
-import { DEMO, uuid } from '../../api/mode'
 import { useApi } from '../../api/useApi'
-import { Status } from '../../components/ui'
+import { ErrorMessage } from '../../components/ui'
 import { HELP_TOPICS } from '../../demo/pisa'
 import { pct } from '../../format'
+import { Closed, Intro, Loading, Steps, Thanks } from './Screens'
+import { useStudentFlow } from './useStudentFlow'
 
 export default function Survey() {
   const { token = '' } = useParams()
   const { data, error } = useApi(() => getSurvey(token), token)
-  const [id, setId] = useState(uuid)
-  const [answers, setAnswers] = useState<Answers>({})
-  const [sent, setSent] = useState(false)
-  const [failed, setFailed] = useState('')
-  const [step, setStep] = useState(-1) // -1 is the intro, then one step per question
-  if (!data) return <main className="survey"><Status error={error} /></main>
+  const flow = useStudentFlow<Answers>({})
+  const { id, answers } = flow
+  if (!data) return <Loading error={error} />
 
-  function go(to: number) {
-    setStep(to)
-    setFailed('')
-    scrollTo(0, 0)
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (step < data!.questions.length - 1) return go(step + 1)
-    try {
-      await submitAnswers(token, id, answers)
-      setSent(true)
-      scrollTo(0, 0)
-    } catch (err) {
-      setFailed((err as Error).message)
-    }
-  }
-
-  if (sent) {
+  if (flow.sent) {
     return (
-      <main className="survey">
-        <div className="intro">
-          <span className="done-mark" aria-hidden="true">✓</span>
-          <h1>Thank you!</h1>
-          <p>Your answers were sent.</p>
-        </div>
+      <Thanks text="Your answers were sent." onRestart={flow.restart}>
         <AskForHelp key={id} token={token} />
         <details key={`world-${id}`} className="fold">
           <summary>Who answered like you?</summary>
@@ -67,46 +42,31 @@ export default function Survey() {
             })}
           </ul>
         </details>
-        {DEMO && <button onClick={() => { setId(uuid()); setAnswers({}); setSent(false); setStep(-1); setFailed('') }}>Demo: answer as another student</button>}
-      </main>
+      </Thanks>
     )
   }
-  if (!data.open) return <main className="survey"><h1>This check-in is closed</h1><p className="muted">Your teacher is no longer collecting answers.</p></main>
-  if (step < 0) {
+  if (!data.open) return <Closed title="This check-in is closed" />
+  if (flow.intro) {
     return (
-      <main className="survey">
-        <div className="intro">
-          <h1>{data.title}</h1>
-          <p>{data.questions.length} questions, about 2 minutes. We don’t ask for your name, and your teacher only sees totals for the class. Skip any question you don’t want to answer.</p>
-        </div>
-        <button className="primary send" onClick={() => go(0)}>Start</button>
-      </main>
+      <Intro title={data.title} onStart={() => flow.go(0)}>
+        {data.questions.length} questions, about 2 minutes. We don’t ask for your name, and your teacher only sees totals for the class. Skip any question you don’t want to answer.
+      </Intro>
     )
   }
-  const q = data.questions[step]
-  const last = step === data.questions.length - 1
+  const q = data.questions[flow.step]
   return (
-    <main className="survey">
-      <form className="steps" onSubmit={submit}>
-        <div className="progress">
-          <p className="muted small" aria-live="polite">Question {step + 1} of {data.questions.length}</p>
-          <progress aria-hidden="true" value={step + 1} max={data.questions.length} />
-        </div>
-        <fieldset key={q.code}>
-          <legend>{q.text}</legend>
-          {q.options.map((o) => (
-            <label key={o.code} className="check">
-              <input type="radio" name={q.code} checked={answers[q.code] === o.code} onChange={() => setAnswers({ ...answers, [q.code]: o.code })} />{o.label}
-            </label>
-          ))}
-        </fieldset>
-        {failed && <p role="alert" className="error">{failed}</p>}
-        <div className="step-nav">
-          <button type="button" onClick={() => go(step - 1)}>Previous</button>
-          <button className="primary">{last ? `Send ${Object.keys(answers).length} of ${data.questions.length} answers` : 'Next'}</button>
-        </div>
-      </form>
-    </main>
+    <Steps step={flow.step} total={data.questions.length} failed={flow.failed} onGo={flow.go}
+      sendLabel={`Send ${Object.keys(answers).length} of ${data.questions.length} answers`}
+      onSend={() => flow.send(submitAnswers(token, id, answers))}>
+      <fieldset key={q.code}>
+        <legend>{q.text}</legend>
+        {q.options.map((o) => (
+          <label key={o.code} className="check">
+            <input type="radio" name={q.code} checked={answers[q.code] === o.code} onChange={() => flow.setAnswers({ ...answers, [q.code]: o.code })} />{o.label}
+          </label>
+        ))}
+      </fieldset>
+    </Steps>
   )
 }
 
@@ -134,7 +94,7 @@ function AskForHelp({ token }: { token: string }) {
           <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
           <label>What is it about?<select value={topic} onChange={(e) => setTopic(e.target.value)}>{HELP_TOPICS.map((t) => <option key={t}>{t}</option>)}</select></label>
           <label>More (optional)<textarea maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
-          {failed && <p role="alert" className="error">{failed}</p>}
+          <ErrorMessage text={failed} />
           <button className="primary send">Send</button>
         </form>
       )}

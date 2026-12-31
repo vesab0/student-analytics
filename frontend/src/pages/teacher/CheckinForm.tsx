@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getCheckin, listClasses, listQuestions, saveCheckin, templateQuestions } from '../../api/checkins'
 import type { Checkin, ClassRoom, Question } from '../../api/types'
 import { useApi } from '../../api/useApi'
-import { Card, PageHead, Select, Status } from '../../components/ui'
+import { Card, Form, PageHead, Select, Status } from '../../components/ui'
 
 export default function CheckinForm() {
   const { id } = useParams()
@@ -13,34 +13,26 @@ export default function CheckinForm() {
   )
   if (!data) return <Status error={error} />
   if (!data.classes.length) return <PageHead title="New check-in">You need a class first. <Link to="/classes">Add a class</Link></PageHead>
-  return <Form {...data} />
+  return <CheckinEditor {...data} />
 }
 
-function Form({ classes, questions, checkin }: { classes: ClassRoom[]; questions: Question[]; checkin?: Checkin }) {
+function CheckinEditor({ classes, questions, checkin }: { classes: ClassRoom[]; questions: Question[]; checkin?: Checkin }) {
   const navigate = useNavigate()
   const active = questions.filter((q) => q.active)
   const available = (codes: string[]) => codes.filter((c) => active.some((q) => q.code === c))
   const [title, setTitle] = useState(checkin?.title ?? '')
   const [classId, setClassId] = useState(String(checkin?.class_id ?? classes[0].id))
   const [chosen, setChosen] = useState(() => available(checkin?.questions ?? templateQuestions))
-  const [error, setError] = useState('')
   const toggle = (code: string) => setChosen(chosen.includes(code) ? chosen.filter((c) => c !== code) : [...chosen, code])
   const known = templateQuestions.filter((q) => chosen.includes(q)).length
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    try {
-      navigate(`/checkins/${await saveCheckin({ title, class_id: Number(classId), questions: chosen }, checkin?.id)}`)
-    } catch (err) {
-      setError((err as Error).message)
-    }
-  }
+  const submit = async () => navigate(`/checkins/${await saveCheckin({ title, class_id: Number(classId), questions: chosen }, checkin?.id)}`)
   return (
     <>
       <PageHead title={checkin ? 'Edit check-in' : 'New check-in'}>
         Every question comes from PISA, so each one has a world average. The ready-made set is already chosen.
       </PageHead>
-      <form className="stack" onSubmit={submit}>
+      <Form submitLabel={checkin ? 'Save changes' : 'Save as draft'} onSubmit={submit}>
         <Card title="Details">
           <div className="filters">
             <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="January check-in" /></label>
@@ -58,9 +50,7 @@ function Form({ classes, questions, checkin }: { classes: ClassRoom[]; questions
             </fieldset>
           ))}
         </Card>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="row"><button className="primary">{checkin ? 'Save changes' : 'Save as draft'}</button></div>
-      </form>
+      </Form>
     </>
   )
 }

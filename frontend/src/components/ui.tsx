@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { PENCIL } from './icons'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { PENCIL, TRASH } from './icons'
 
 const SOURCES = { pisa: 'Real PISA 2025 data', replay: 'Replay of real PISA answers', live: 'Live answers', sample: 'Made-up demo data' }
 
@@ -41,8 +41,12 @@ export function Stat({ label, value, note }: { label: string; value: ReactNode; 
   )
 }
 
+export function ErrorMessage({ text }: { text?: string }) {
+  return text ? <p role="alert" className="error">{text}</p> : null
+}
+
 export function Status({ error }: { error?: string }) {
-  return error ? <p role="alert" className="error">{error}</p> : <p className="muted">Loading…</p>
+  return error ? <ErrorMessage text={error} /> : <p className="muted">Loading…</p>
 }
 
 const TAGS: Record<string, string> = {
@@ -73,13 +77,13 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
-export function ConfirmButton({ children, question, onConfirm, className, label }: {
-  children: ReactNode; question: string; onConfirm: () => void; className?: string; label?: string
+export function DeleteButton({ label, question, onConfirm, className = 'icon delete' }: {
+  label: string; question: string; onConfirm: () => void; className?: string
 }) {
   const [asking, setAsking] = useState(false)
   return (
     <>
-      <button type="button" className={className} aria-label={label} title={label} onClick={() => setAsking(true)}>{children}</button>
+      <button type="button" className={className} aria-label={label} title={label} onClick={() => setAsking(true)}>{TRASH}</button>
       {asking && (
         <Modal title={question} onClose={() => setAsking(false)}>
           <div className="row">
@@ -89,6 +93,35 @@ export function ConfirmButton({ children, question, onConfirm, className, label 
         </Modal>
       )}
     </>
+  )
+}
+
+export function Form({ onSubmit, submitLabel, onCancel, disabled = false, className = 'stack', children }: {
+  onSubmit: () => Promise<unknown>; submitLabel: string; onCancel?: () => void; disabled?: boolean; className?: string; children: ReactNode
+}) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await onSubmit()
+      setError('')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className={className} onSubmit={submit}>
+      {children}
+      <ErrorMessage text={error} />
+      <div className="row">
+        <button className="primary" disabled={disabled || busy}>{submitLabel}</button>
+        {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
   )
 }
 

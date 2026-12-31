@@ -36,7 +36,6 @@ p { margin: 0; }
 .head > div:first-child { display: grid; gap: 4px; max-width: 70ch; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; display: grid; gap: 12px; min-width: 0; align-content: start; }
 .card-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; }
 .stat b { display: block; font-size: 24px; font-weight: 600; line-height: 1.3; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -68,7 +67,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1080px; }
 .guide ul:not(.compare) { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
-/* One fixed height for every slide, so the buttons stay put. A slide that doesn't fit scrolls inside it. */
 .card.deck { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; height: clamp(690px, calc(100vh - 160px), 860px); }
 .slide { flex: 1; min-height: 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; font-size: 17px; animation: slide-in 0.25s ease; }
 .slide > * { flex-shrink: 0; }
@@ -116,6 +114,9 @@ details .scroll { max-height: 260px; overflow: auto; margin-top: 8px; }
 .demo-controls { border: 1px dashed var(--ink-2); border-radius: 8px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 14px; }
 
 form.stack, .stack { display: grid; gap: 12px; }
+.auth { display: grid; gap: 8px; max-width: 320px; margin: 10vh auto; }
+.auth .row > button { flex: 1; }
+.auth-footer { text-align: center; }
 .modal { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; white-space: normal; text-align: left; }
 .modal:not([open]) { display: none; }
 .modal::backdrop { background: rgba(0, 0, 0, 0.5); }
@@ -231,7 +232,6 @@ button.quiet:hover, .actions > button:hover { color: var(--ink); }
 .editor li button { font-size: 18px; padding: 2px 8px; }
 .survey .send { padding: 12px; font-size: 16px; }
 
-/* Student pages sit in the middle of the screen. */
 body:has(.survey) { margin: 0; }
 .survey { min-height: 100dvh; align-content: center; grid-template-columns: minmax(0, 1fr); }
 .survey button { border-radius: 12px; }
@@ -239,7 +239,6 @@ body:has(.survey) { margin: 0; }
 .intro h1 { font-size: 30px; }
 .intro p { font-size: 17px; color: var(--ink-2); }
 
-/* The form fills the screen: progress on top, the question in the middle, Previous and Next at the bottom. */
 .survey:has(.steps) { grid-template-rows: 1fr; padding-bottom: 0; }
 .steps { display: flex; flex-direction: column; gap: 16px; }
 .progress { display: grid; gap: 8px; text-align: center; }

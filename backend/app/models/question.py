@@ -4,11 +4,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
 
 
-def option_fk(ondelete: str | None = None) -> ForeignKeyConstraint:
+def option_fk() -> ForeignKeyConstraint:
     return ForeignKeyConstraint(
-        ["question_id", "option_code"],
-        ["question_options.question_id", "question_options.code"],
-        ondelete=ondelete,
+        ["question_id", "option_code"], ["question_options.question_id", "question_options.code"]
     )
 
 

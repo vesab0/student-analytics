@@ -23,7 +23,6 @@ export default function WhatIf({ id, report, received, onGoal }: { id: number; r
     return r && r.verdict !== 'few' ? [{ focus, r, down: META[r.code].bad === 'high' }] : []
   })
   if (!report.risk || !items.length) return null
-  // How much of the way to the world average each habit that is behind it has gone.
   const gaps = items.flatMap(({ focus, r, down }) => {
     const now = Math.round(r.share)
     const world = Math.round(r.world)

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { listImportRuns, startTestImport, uploadImport } from '../../api/admin'
 import { DEMO } from '../../api/mode'
 import { useApi } from '../../api/useApi'
-import { Card, PageHead, Select, Source, Stat, Status } from '../../components/ui'
+import { Card, ErrorMessage, PageHead, Select, Source, Stat, Status } from '../../components/ui'
 import { fmt } from '../../format'
 
 function NewImport({ busy, onBusy, onStarted }: { busy: boolean; onBusy: (b: boolean) => void; onStarted: () => void }) {
@@ -40,14 +40,13 @@ function NewImport({ busy, onBusy, onStarted }: { busy: boolean; onBusy: (b: boo
           <progress max={100} value={percent} /> {percent}% uploaded. Keep this tab open until the upload finishes.
         </p>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
+      <ErrorMessage text={error} />
     </Card>
   )
 }
 
 export default function Imports() {
   const [uploading, setUploading] = useState(false)
-  // No polling during an upload: an expired login would redirect away and cut it off.
   const { data, error, reload } = useApi(listImportRuns, 'runs', DEMO || uploading ? undefined : 3000)
   const [id, setId] = useState('')
   const run = data?.find((r) => String(r.id) === id) ?? data?.[0]

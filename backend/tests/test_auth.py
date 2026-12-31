@@ -2,7 +2,10 @@ import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy.exc import OperationalError
 
+from app import main
 from app.core.security import create_invite_token
 from app.main import app
 
@@ -37,6 +40,22 @@ async def test_health(client):
     r = await client.get("/health")
     assert r.status_code == 200
     assert r.json() == {"status": "ok", "db": "ok", "redis": "ok"}
+
+
+@pytest.mark.parametrize("db_error", [OSError("refused"), OperationalError("SELECT 1", {}, OSError("refused"))])
+async def test_health_reports_what_is_down(client, monkeypatch, db_error):
+    class NoDatabase:
+        def connect(self):
+            raise db_error
+
+    async def no_redis():
+        raise RedisConnectionError("refused")
+
+    monkeypatch.setattr(main, "engine", NoDatabase())
+    monkeypatch.setattr(main.redis_client, "ping", no_redis)
+    r = await client.get("/health")
+    assert r.status_code == 503
+    assert r.json() == {"status": "degraded", "db": "unavailable", "redis": "unavailable"}
 
 
 async def test_login_me(client):
@@ -95,12 +114,6 @@ async def test_refresh_without_a_valid_cookie_401(client):
     assert (await client.post("/auth/refresh")).status_code == 401
     r = await client.post("/auth/refresh", headers={"Cookie": "refresh_token=garbage"})
     assert r.status_code == 401
-
-
-async def test_teacher_cannot_list_users_403(client):
-    _, token = await register_and_login(client)
-    r = await client.get("/auth/users", headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code == 403
 
 
 async def test_login_rate_limited_after_repeated_failures(client):

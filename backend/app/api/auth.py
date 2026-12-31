@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_token_payload, require_role
+from app.api.deps import get_current_user, get_token_payload
+from app.api.limits import client_ip
 from app.core.config import settings
 from app.core.redis import get_redis
 from app.core.security import create_access_token, decode_invite_token, hash_password, verify_password
@@ -39,7 +40,7 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
 
 
 def _access_token(user: User) -> Token:
-    token, _, ttl = create_access_token(user.id, user.role)
+    token, ttl = create_access_token(user.id, user.role)
     return Token(access_token=token, expires_in=ttl)
 
 
@@ -68,8 +69,7 @@ async def login(
     redis: Redis = Depends(get_redis),
 ):
     email = body.email.lower()
-    ip = request.client.host if request.client else "unknown"
-    fail_key = f"login_fail:{ip}:{email}"
+    fail_key = f"login_fail:{client_ip(request)}:{email}"
 
     attempts = int(await redis.get(fail_key) or 0)
     if attempts >= settings.login_max_attempts:
@@ -128,8 +128,3 @@ async def logout(
 @router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(get_current_user)):
     return user
-
-
-@router.get("/users", response_model=list[UserOut], dependencies=[Depends(require_role("admin"))])
-async def list_users(db: AsyncSession = Depends(get_db)):
-    return (await db.execute(select(User).order_by(User.id))).scalars().all()

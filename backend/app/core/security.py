@@ -21,18 +21,17 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, role: str) -> tuple[str, str, int]:
-    jti = uuid.uuid4().hex
+def create_access_token(user_id: int, role: str) -> tuple[str, int]:
     ttl = settings.access_token_expire_minutes * 60
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "role": role,
-        "jti": jti,
+        "jti": uuid.uuid4().hex,
         "iat": now,
         "exp": now + timedelta(seconds=ttl),
     }
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm), jti, ttl
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm), ttl
 
 
 # The audience keeps the two kinds of token apart: an invite is refused as a login and the other way round.

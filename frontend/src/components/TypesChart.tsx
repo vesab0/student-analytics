@@ -4,7 +4,6 @@ import { pct, plural } from '../format'
 
 export default function TypesChart({ profiles, answered }: { profiles: NonNullable<Report['profiles']>; answered: number }) {
   const [active, setActive] = useState<string>()
-  // The colour follows the profile's place in the report, so a type looks the same in every class.
   const types = profiles
     .map((p, i) => ({ ...p, color: `var(--series-${i + 1})` }))
     .sort((a, b) => b.share - a.share)

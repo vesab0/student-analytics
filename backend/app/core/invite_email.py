@@ -29,7 +29,6 @@ TEMPLATE = """\
 
 
 def invite_email(role: str, link: str, days: int) -> tuple[str, str]:
-    """The invite as plain text and as HTML."""
     who = "an admin" if role == "admin" else "a teacher"
     text = (
         f"You have been invited to Class Check-in as {who}.\n\n"

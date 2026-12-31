@@ -1,27 +1,15 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-
-def _text(empty: str, limit: int, too_long: str):
-    def check(value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError(empty)
-        if len(value) > limit:
-            raise ValueError(too_long)
-        return value
-
-    return check
+from app.schemas.text import required_text
 
 
 class ClassIn(BaseModel):
-    name: str
+    name: Annotated[str, required_text("Give the class a name", 100, "Keep the class name under 100 characters")]
     grade: int | None = None
     size: int = Field(description="Results need at least 5 answers")
-
-    _name = field_validator("name")(_text("Give the class a name", 100, "Keep the class name under 100 characters"))
 
     @field_validator("grade")
     @classmethod
@@ -68,11 +56,9 @@ class QuestionOut(BaseModel):
 
 
 class CheckinIn(BaseModel):
-    title: str
+    title: Annotated[str, required_text("Give the check-in a title", 200, "Keep the title under 200 characters")]
     class_id: int
     question_ids: list[int]
-
-    _title = field_validator("title")(_text("Give the check-in a title", 200, "Keep the title under 200 characters"))
 
     @field_validator("question_ids")
     @classmethod
@@ -99,12 +85,10 @@ class CheckinOut(BaseModel):
 
 
 class PlanIn(BaseModel):
-    text: str
+    text: Annotated[str, required_text("Write what you will do", 1000, "Keep the plan under 1000 characters")]
     question_id: int | None = None
     goal: int | None = None
     due_date: date
-
-    _plan = field_validator("text")(_text("Write what you will do", 1000, "Keep the plan under 1000 characters"))
 
     @field_validator("goal")
     @classmethod
@@ -156,8 +140,6 @@ class NoteIn(BaseModel):
 
 
 class HelpOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: str
     class_id: int
     class_name: str

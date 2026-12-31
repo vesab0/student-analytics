@@ -1,8 +1,10 @@
 import uuid
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.teacher import OptionOut
+from app.schemas.text import required_text
 
 HELP_TOPICS = (
     "Studying or catching up",
@@ -32,17 +34,12 @@ class SubmitIn(BaseModel):
 
 
 class HelpIn(BaseModel):
-    name: str = Field(max_length=100)
+    name: Annotated[
+        str,
+        required_text("Write your name, so your teacher knows who to talk to", 100, "Keep your name under 100 characters"),
+    ]
     topic: str
     message: str | None = Field(default=None, max_length=500)
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Write your name, so your teacher knows who to talk to")
-        return value
 
     @field_validator("topic")
     @classmethod

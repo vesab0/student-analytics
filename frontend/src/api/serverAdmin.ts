@@ -59,9 +59,7 @@ export async function listImportRuns(): Promise<ImportRun[]> {
 
 export const startTestImport = () => request<void>('/admin/imports/test', { method: 'POST' })
 
-// XMLHttpRequest, because fetch cannot report how much has been uploaded.
 export async function uploadImport(file: File, onProgress: (percent: number) => void) {
-  // XMLHttpRequest skips the retry in request(), so start with a fresh token.
   await refreshSession()
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()

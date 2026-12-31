@@ -1,5 +1,3 @@
-"""Runs the imports that admins start in the app, one at a time."""
-
 import os
 import shutil
 import subprocess
@@ -12,7 +10,7 @@ import psycopg
 from py4j.protocol import Py4JNetworkError
 
 from pipeline.extract import extract
-from pipeline.import_pisa import database, run_import, start_spark
+from pipeline.import_pisa import database, fail, first_line, run_import, start_spark
 from pipeline.make_test_file import make_test_file
 
 UPLOADS = Path(os.environ.get("UPLOAD_DIR", "/code/uploads"))
@@ -23,14 +21,6 @@ POLL_SECONDS = 3
 
 def work_dir(run_id: int) -> Path:
     return UPLOADS / f"work-{run_id}"
-
-
-def fail(conn: psycopg.Connection, run_id: int, error: str) -> None:
-    conn.execute(
-        "UPDATE import_runs SET status = 'failed', finished_at = clock_timestamp(), error = %s "
-        "WHERE id = %s AND status <> 'done'",
-        [error[:500], run_id],
-    )
 
 
 def cleanup(run_id: int, source: str) -> None:
@@ -59,10 +49,9 @@ def process(run_id: int) -> None:
                 with suppress(Exception):
                     spark.stop()
         except (Exception, SystemExit) as e:
-            first_line = str(e).strip().partition("\n")[0] or type(e).__name__
             # Losing the connection to Spark's Java process almost always means it was killed for memory.
             lost_spark = isinstance(e, (ConnectionError, Py4JNetworkError))
-            fail(conn, run_id, OUT_OF_MEMORY if lost_spark else first_line.replace(str(sav), label))
+            fail(conn, run_id, OUT_OF_MEMORY if lost_spark else first_line(e).replace(str(sav), label))
             raise
 
 

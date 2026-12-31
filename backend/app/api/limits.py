@@ -5,9 +5,12 @@ from app.core.config import settings
 from app.core.redis import get_redis
 
 
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 async def _count(redis: Redis, request: Request, name: str, limit: int, window: int) -> None:
-    ip = request.client.host if request.client else "unknown"
-    key = f"limit:{name}:{ip}"
+    key = f"limit:{name}:{client_ip(request)}"
     pipe = redis.pipeline()
     pipe.incr(key)
     pipe.expire(key, window, nx=True)

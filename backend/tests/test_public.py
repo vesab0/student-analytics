@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db.session import SessionLocal
-from app.models import CheckinTotal, FollowUp, HelpRequest, Submission
+from app.models import FollowUp, HelpRequest, Submission
 from tests.test_admin import make_user
 from tests.test_teacher import client, make_checkin, make_class, teacher  # noqa: F401
 
@@ -58,8 +58,7 @@ async def test_submit_counts_once_and_repeat_is_ignored(client, open_checkin):
     assert (await send(client, token, answers, sid)).status_code == 202
     async with SessionLocal() as db:
         subs = (await db.scalars(select(Submission).where(Submission.checkin_id == checkin["id"]))).all()
-        totals = (await db.scalars(select(CheckinTotal).where(CheckinTotal.checkin_id == checkin["id"]))).all()
-    assert len(subs) == 1 and sum(t.count for t in totals) == len(answers)
+    assert len(subs) == 1
 
 
 async def test_invalid_answers_rejected(client, open_checkin):
@@ -96,9 +95,11 @@ async def test_help_request_reaches_teacher(client, open_checkin):
     url = f"/public/survey/{token}/help"
     assert (await client.post(url, json={"name": " ", "topic": "Attendance"})).status_code == 422
     assert (await client.post(url, json={"name": "Ana", "topic": "Nope"})).status_code == 422
+    assert (await client.post(url, json={"name": "A" * 101, "topic": "Attendance"})).status_code == 422
+    assert (await client.post(url, json={"name": " " + "B" * 100 + " ", "topic": "Attendance"})).status_code == 204
     assert (await client.post(url, json={"name": "Ana", "topic": "Attendance", "message": "Hi"})).status_code == 204
     r = await client.get("/teacher/help", headers=h)
-    assert [(x["name"], x["status"]) for x in r.json()] == [("Ana", "new")]
+    assert [(x["name"], x["status"]) for x in r.json()] == [("Ana", "new"), ("B" * 100, "new")]
 
 
 async def test_follow_up_answers(client, open_checkin):

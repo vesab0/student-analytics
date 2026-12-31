@@ -5,8 +5,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
 
-ROLES = ("admin", "teacher")
-
 
 class User(Base):
     __tablename__ = "users"

@@ -74,6 +74,10 @@ async def test_question_edit_and_switch_off(client, admin):
     r = await client.patch(f"/admin/questions/{q['id']}", json={"text": "  New wording  "}, headers=ah)
     assert r.json()["text"] == "New wording" and r.json()["options"]
     assert (await client.patch(f"/admin/questions/{q['id']}", json={"text": " "}, headers=ah)).status_code == 422
+    assert (await client.patch(f"/admin/questions/{q['id']}", json={"text": "x" * 501}, headers=ah)).status_code == 422
+    assert (await client.patch(f"/admin/questions/{q['id']}", json={"text": None}, headers=ah)).status_code == 422
+    r = await client.patch(f"/admin/questions/{q['id']}", json={"text": None, "active": True}, headers=ah)
+    assert r.status_code == 200 and r.json()["text"] == "New wording"
     assert (await client.patch("/admin/questions/999999", json={"active": False}, headers=ah)).status_code == 404
 
     _, th = await make_user(client)

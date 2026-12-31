@@ -2,7 +2,6 @@ import { listCheckins, listPlans } from '../../api/checkins'
 import { useApi } from '../../api/useApi'
 import { PlanList } from '../../components/PlanList'
 import { PageHead, Status } from '../../components/ui'
-import { META } from '../../demo/pisa'
 
 export default function Plans() {
   const { data, error, reload } = useApi(async () => ({ plans: await listPlans(), checkins: await listCheckins() }), 'all-plans')
@@ -12,7 +11,7 @@ export default function Plans() {
       {!data ? <Status error={error} /> : (
         <section className="plain">
           <PlanList rows={data.plans} showCheckin onChange={reload}
-            topicsOf={(id) => data.checkins.find((c) => c.checkin.id === id)!.checkin.questions.map((q) => [q, META[q].measure])} />
+            codesOf={(id) => data.checkins.find((c) => c.checkin.id === id)!.checkin.questions} />
         </section>
       )}
     </>

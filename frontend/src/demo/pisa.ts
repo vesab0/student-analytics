@@ -24,7 +24,7 @@ export const pisa = json as unknown as {
   quality: { noMaths: number; noSchool: number; noAnswers: number; blank: number; answers: number }
 }
 
-export interface Meta {
+interface Meta {
   topic: string
   text: string
   measure: string

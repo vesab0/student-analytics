@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response, status
+from redis.exceptions import RedisError
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import admin, auth, public, report, teacher
 from app.core import kafka
@@ -29,12 +31,12 @@ async def health(response: Response):
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         checks["db"] = "ok"
-    except Exception:
+    except (SQLAlchemyError, OSError):
         checks["db"] = "unavailable"
     try:
         await redis_client.ping()
         checks["redis"] = "ok"
-    except Exception:
+    except RedisError:
         checks["redis"] = "unavailable"
     healthy = all(v == "ok" for v in checks.values())
     if not healthy:

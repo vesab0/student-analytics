@@ -4,8 +4,10 @@ import uuid
 from sqlalchemy import select
 
 from app.core import kafka
+from app.db import queue_state
 from app.db.session import SessionLocal
-from app.models import CheckinTotal, RejectedSubmission, Submission
+from app.models import RejectedSubmission, Submission, SubmissionAnswer
+from app.worker import save as worker_save
 from tests.test_public import first_answers, open_checkin, send, survey  # noqa: F401
 from tests.test_teacher import client, teacher  # noqa: F401
 
@@ -13,8 +15,12 @@ from tests.test_teacher import client, teacher  # noqa: F401
 async def saved(checkin_id):
     async with SessionLocal() as db:
         subs = (await db.scalars(select(Submission).where(Submission.checkin_id == checkin_id))).all()
-        totals = (await db.scalars(select(CheckinTotal).where(CheckinTotal.checkin_id == checkin_id))).all()
-    return len(subs), sum(t.count for t in totals)
+        answers = await db.scalars(
+            select(SubmissionAnswer.question_id)
+            .join(Submission, Submission.id == SubmissionAnswer.submission_id)
+            .where(Submission.checkin_id == checkin_id)
+        )
+    return len(subs), len(answers.all())
 
 
 async def page(client, checkin, h):
@@ -117,3 +123,22 @@ async def test_student_is_told_when_the_queue_is_down(client, open_checkin, monk
     r = await send(client, token, answers)
     assert r.status_code == 503 and "Press send again" in r.json()["detail"]
     assert (await page(client, checkin, h))["waiting"] == 0
+
+
+async def test_answers_the_database_refuses_are_rejected_not_retried(client, open_checkin, queue, monkeypatch):  # noqa: F811
+    checkin, _, h = open_checkin
+    token, answers = await ready(client, checkin)
+    question = next(iter(answers))
+
+    async def checks_nothing(db, checkin_id, answers):
+        return None
+
+    monkeypatch.setattr(worker_save, "invalid_answer", checks_nothing)
+    queue.paused = True
+    await send(client, token, answers)
+    message = json.loads(queue.waiting[0])
+    queue.waiting = [json.dumps({**message, "answers": {str(question): 99}}).encode()]
+    assert await queue.consume() == ["The answers could not be saved"]
+    assert await saved(checkin["id"]) == (0, 0)
+    assert await queue_state.pending(checkin["id"]) == set()
+    assert (await page(client, checkin, h))["rejected"] == ["The answers could not be saved"]

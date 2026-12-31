@@ -1,10 +1,11 @@
 import asyncio
 import logging
+from collections import defaultdict
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
@@ -15,7 +16,7 @@ from app.core.security import create_invite_token
 from app.db import survey_cache
 from app.db.session import get_db
 from app.models import ImportRun, Question, RejectedRow, User
-from app.schemas.admin import AdminQuestionOut, ImportRunOut, InviteCreate, QuestionPatch, UserPatch
+from app.schemas.admin import AdminQuestionOut, ImportRunOut, InviteCreate, QuestionPatch, RejectedRowOut, UserPatch
 from app.schemas.user import UserOut
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -86,35 +87,24 @@ async def update_question(
 
 @router.get("/imports", response_model=list[ImportRunOut])
 async def list_imports(db: AsyncSession = Depends(get_db), _: User = Admin):
-    runs = (await db.scalars(select(ImportRun).order_by(ImportRun.id.desc()))).all()
-    out = []
-    for run in runs:
-        rows = (
-            await db.scalars(
-                select(RejectedRow)
-                .where(RejectedRow.import_run_id == run.id)
-                .order_by(RejectedRow.row_number)
-                .limit(REJECTED_SHOWN)
-            )
-        ).all()
-        out.append(
-            ImportRunOut(
-                id=run.id,
-                label=run.label,
-                is_test=run.is_test,
-                status=run.status,
-                started_at=run.started_at,
-                finished_at=run.finished_at,
-                rows_read=run.rows_read,
-                rows_saved=run.rows_saved,
-                rows_rejected=run.rows_rejected,
-                answers_saved=run.answers_saved,
-                issues=run.issues,
-                error=run.error,
-                rejected=rows,
-            )
-        )
-    return out
+    runs = await db.scalars(select(ImportRun).order_by(ImportRun.id.desc()))
+    rejected = await shown_rejected_rows(db)
+    return [ImportRunOut.model_validate(run).model_copy(update={"rejected": rejected[run.id]}) for run in runs]
+
+
+async def shown_rejected_rows(db: AsyncSession) -> dict[int, list[RejectedRowOut]]:
+    place = func.row_number().over(partition_by=RejectedRow.import_run_id, order_by=RejectedRow.row_number)
+    numbered = select(RejectedRow.import_run_id, RejectedRow.row_number, RejectedRow.reason, place.label("place"))
+    shown = numbered.subquery()
+    rows = await db.execute(
+        select(shown.c.import_run_id, shown.c.row_number, shown.c.reason)
+        .where(shown.c.place <= REJECTED_SHOWN)
+        .order_by(shown.c.import_run_id, shown.c.row_number)
+    )
+    found: dict[int, list[RejectedRowOut]] = defaultdict(list)
+    for run_id, row_number, reason in rows:
+        found[run_id].append(RejectedRowOut(row_number=row_number, reason=reason))
+    return found
 
 
 async def refuse_if_importing(db: AsyncSession) -> None:
